@@ -14,10 +14,7 @@ function useRoute() {
   useEffect(() => { const f = () => { setHash(location.hash || '#/'); window.scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return hash.replace(/^#/, '');
 }
-export const go = p => {
-  const nav = () => { location.hash = '#' + p; };
-  if (document.startViewTransition && !reduced()) document.startViewTransition(nav); else nav();
-};
+export const go = p => { location.hash = '#' + p; }; // instant route change: view-transition morph ghosted (double-render) in QA
 function useCountdown() {
   const [label, setLabel] = useState('');
   useEffect(() => {
@@ -157,26 +154,26 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager}) {
       </Seam>
       <div className="frame-meta">
         <button className="who" onClick={() => go('/post/' + post.id)} aria-label={'Open ' + post.title}>
-          <Avatar name={post.photographer} />
-          <span className={'who-text' + (revealed ? '' : ' blind')} onClick={e => { if (revealed) { e.stopPropagation(); go('/photographer/' + encodeURIComponent(post.photographer)); } }}>
-            <strong>{revealed ? post.photographer : 'Judge blind first'}</strong>
-            <small>{revealed ? post.city + ' · ' + post.title : 'Drag the seam. Release to rate.'}</small>
+          <Avatar name={revealed ? post.photographer : '?'} />
+          <span className="who-text" onClick={e => { if (revealed) { e.stopPropagation(); go('/photographer/' + encodeURIComponent(post.photographer)); } }}>
+            {revealed ? <><strong>{post.photographer}</strong><small>{post.city} · {post.title}</small></>
+              : <><span className="blind-pill">Blind: release to reveal</span><small>{post.title} · drag the seam</small></>}
           </span>
         </button>
         <div className={'score' + (revealed ? ' revealed' : '')} aria-label={revealed ? 'Score ' + post.score : 'Score hidden until you rate'}>
-          <strong>{revealed ? <Count value={post.score} decimals={2} /> : '?.??'}</strong>
-          <small>{revealed ? post.judges + ' judges' : 'blind'}</small>
+          <strong>{revealed ? <Count value={post.score} decimals={2} /> : '—'}</strong>
+          <small>{revealed ? post.judges + ' judges' : 'score hidden'}</small>
         </div>
       </div>
       <div className="frame-actions">
+        <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
+          <Repeat2 size={17} /> Recreate · {tool.title}
+        </button>
         <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect}>
           <Heart size={17} fill={respect ? 'currentColor' : 'none'} /> Respect <Count value={post.respect + (respect ? 1 : 0)} />
         </button>
         <button className="act" onClick={() => go('/post/' + post.id)}><Images size={17} /> Open</button>
         <button className="act" onClick={() => onShare(post)}><Share2 size={17} /> Share</button>
-        <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
-          <Repeat2 size={17} /> Recreate · {tool.title}
-        </button>
       </div>
       <p className="frame-note">“{post.note}” <span>{post.exif} · recreated {post.recreated}×</span></p>
     </article>
@@ -201,7 +198,7 @@ function Rail({posts, rated}) {
           <button key={p.id} className="rail-row" onClick={() => go('/post/' + p.id)}>
             <span className="rank tnum">{i + 1}</span><Avatar name={p.photographer} size={28} />
             <span className="rail-row-text"><strong>{rated[p.id] != null ? p.photographer : 'Blind frame'}</strong><small>{p.arena}</small></span>
-            <strong className="tnum">{rated[p.id] != null ? p.score.toFixed(2) : '?.??'}</strong>
+            <strong className="tnum">{rated[p.id] != null ? p.score.toFixed(2) : '—'}</strong>
           </button>
         ))}
       </section>
@@ -291,10 +288,28 @@ const KIND_BLURB = {
   'Video Presets': 'A few exact shots in, one moving moment out. Order matters.',
   'Video Templates': 'The whole shoot becomes a tour — cuts, pace, music.'
 };
+const FEATURED = ['clip-five-shot-sunlit-architecture-montage', 'model-true', 'preset-melt-blue-hour', 'film-vice-city'];
+function FeaturedTools() {
+  return (
+    <section className="featured" aria-label="Featured tools">
+      <div className="featured-head"><h2>Start with these four.</h2><p>The tools photographers reach for first — inputs in order, no guessing.</p></div>
+      <div className="featured-grid">
+        {FEATURED.map(id => { const t = toolById(id); return (
+          <button key={id} className="featured-card" onClick={() => go('/tool/' + id)}>
+            <Photo img={t.poster} alt={t.title + ' example'} />
+            <span className="featured-meta"><small>{t.kind}</small><strong>{t.title}</strong>
+              <span>by {t.creator} · ★ {t.rating.toFixed(1)}</span></span>
+          </button>); })}
+      </div>
+    </section>
+  );
+}
 function ToolsPage() {
   const [kind, setKind] = useState('Photo Models');
   const [q, setQ] = useState('');
-  const list = TOOLS.filter(t => t.kind === kind && (t.title + t.summary + t.creator).toLowerCase().includes(q.toLowerCase()));
+  const searching = q.trim().length > 0;
+  const list = TOOLS.filter(t => (searching || t.kind === kind)
+    && (t.title + t.summary + t.creator + t.kind).toLowerCase().includes(q.toLowerCase()));
   return (
     <main className="page">
       <header className="page-head">
@@ -304,8 +319,9 @@ function ToolsPage() {
       <div className="chip-row">
         {KINDS.map(k => <button key={k} className={'chip' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{k} <span className="tnum">{TOOLS.filter(t => t.kind === k).length}</span></button>)}
       </div>
-      <p className="kind-blurb">{KIND_BLURB[kind]}</p>
-      <label className="search"><Search size={17} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={'Search ' + kind.toLowerCase() + '…'} aria-label="Search tools" /></label>
+      <FeaturedTools />
+      <p className="kind-blurb">{searching ? `Searching all ${TOOLS.length} tools — ${list.length} match${list.length === 1 ? '' : 'es'}.` : KIND_BLURB[kind]}</p>
+      <label className="search"><Search size={17} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search every tool — try “five shot”…" aria-label="Search all tools" /></label>
       <div className="tool-grid">
         {list.map(t => (
           <button key={t.id} className="tool-card" onClick={() => go('/tool/' + t.id)}>
@@ -457,7 +473,7 @@ function ToolPage({tool, posts, onPublish, toast, fromPost}) {
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} aria-label="Upload a photo" />
             <button className="btn mint big" onClick={() => fileRef.current?.click()}>Choose a photo</button>
             <button className="btn ghost" onClick={sample}>No file handy? Use a sample shot</button>
-            <small>Simulated edit in this concept — nothing uploads anywhere.</small>
+            <small>Concept preview — your file never leaves this tab.</small>
           </div>
           <div className="side-box">
             <h3>Honest inputs, better outputs</h3>
@@ -505,10 +521,11 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare}) {
         <aside className="post-side">
           <span className="glass-pill dark"><Crown size={13} /> {post.arena}</span>
           <h1>{post.title}</h1>
-          <div className="post-who"><Avatar name={post.photographer} size={40} />
-            <div><strong>{rated[post.id] != null ? post.photographer : 'Judge blind first'}</strong>
-              <small>{rated[post.id] != null ? post.city : 'Name reveals after your verdict'}</small></div>
-            <div className="score big"><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} /> : '?.??'}</strong><small>{post.judges} judges</small></div>
+          <div className="post-who"><Avatar name={rated[post.id] != null ? post.photographer : '?'} size={40} />
+            <div>{rated[post.id] != null
+              ? <><strong>{post.photographer}</strong><small>{post.city}</small></>
+              : <><span className="blind-pill">Blind: release to reveal</span><small>Name and score after your verdict</small></>}</div>
+            <div className="score big"><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} /> : '—'}</strong><small>{rated[post.id] != null ? post.judges + ' judges' : 'score hidden'}</small></div>
           </div>
           <p className="post-note">“{post.note}”</p>
           <dl className="meta-grid">
@@ -553,11 +570,15 @@ function BoardsPage({posts}) {
   const [arena, setArena] = useState(arenas[0]);
   const [tick, setTick] = useState(0);
   const cd = useCountdown();
+  const prevRank = useRef({});
   const rows = useMemo(() => {
     const pool = posts.filter(p => p.arena === arena);
-    return pool.map((p, i) => ({...p, live: p.score + Math.sin(tick * 1.7 + i * 2.3) * .04}))
+    const jitter = (id, t) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 100000; const x = Math.sin(h * 12.9898 + t * 78.233) * 43758.5453; return ((x - Math.floor(x)) - .5) * .24; };
+    const sorted = pool.map(p => ({...p, live: tick === 0 ? p.score : Math.max(4.2, Math.min(4.99, p.score + jitter(p.id, tick)))}))
       .sort((a, b) => b.live - a.live);
+    return sorted.map((p, i) => ({...p, delta: tick === 0 || prevRank.current[p.id] == null ? 0 : prevRank.current[p.id] - i}));
   }, [posts, arena, tick]);
+  useEffect(() => { rows.forEach((p, i) => { prevRank.current[p.id] = i; }); }, [rows]);
   const youAt = 2;
   return (
     <main className="page">
@@ -571,7 +592,7 @@ function BoardsPage({posts}) {
         <section className="standings" aria-label={arena + ' standings'}>
           <div className="stand-head">
             <div><h2>{arena}</h2><p>Settles 7:00 PM · <span className="tnum">{cd}</span> left · scores decay hourly</p></div>
-            <button className="btn ghost" onClick={() => setTick(t => t + 1)}><Flame size={15} /> Simulate a judging tick</button>
+            <button className="btn ghost" onClick={() => setTick(t => t + 1)}><Flame size={15} /> {tick ? `Judging tick ${tick} — tick again` : 'Simulate a judging tick'}</button>
           </div>
           {rows.map((p, i) => (
             <React.Fragment key={p.id}>
@@ -581,12 +602,13 @@ function BoardsPage({posts}) {
                   <span className="rail-row-text"><strong>You</strong><small>Two frames above you. Both beatable tonight.</small></span>
                   <span className="delta">▲ chasing</span><strong className="tnum">4.71</strong>
                 </div>)}
-              <button className={'stand-row' + (i === 0 ? ' holder' : '')} style={{animationDelay: (i * 45) + 'ms'}} onClick={() => go('/post/' + p.id)}>
+              <button className={'stand-row' + (i === 0 ? ' holder' : '')} key={p.id + '-' + tick} style={{animationDelay: (i * 45) + 'ms'}} onClick={() => go('/post/' + p.id)}>
                 <span className="rank tnum">{i === 0 ? <Crown size={18} /> : i + 1 + (i >= youAt ? 1 : 0)}</span>
                 <span className="mini-thumb"><Photo img={p.after} alt="" /></span>
                 <span className="rail-row-text"><strong>{p.photographer}</strong>
                   <small>{p.title} · {p.toolName} · recreated {p.recreated}×</small></span>
                 {i === 0 && <span className="holder-tag">Holder · defends tonight</span>}
+                {p.delta !== 0 && <span className={'move ' + (p.delta > 0 ? 'up' : 'down')}>{p.delta > 0 ? '▲' : '▼'} {Math.abs(p.delta)}</span>}
                 <strong className="tnum"><Count value={p.live} decimals={2} /></strong>
               </button>
             </React.Fragment>
@@ -650,7 +672,7 @@ function CreatePage({toast}) {
         <div className="chip-row">{['Twilight brackets ×3','Kitchen brackets ×5','Whole listing, 24 frames','Blue-hour exterior'].map(label => (
           <button key={label} className="chip" onClick={() => go('/tool/' + shoot[1])}>{label}</button>))}</div>
       </div>
-      <p className="create-note">Publishing is simulated in this concept. Your frame joins the board, gets judged blind, and can hold {shoot[0].toLowerCase()} tonight.</p>
+      <p className="create-note">Your frame joins the board, gets judged blind, and can hold {shoot[0].toLowerCase()} tonight.</p>
     </main>
   );
 }
@@ -658,7 +680,8 @@ function CreatePage({toast}) {
 
 /* ---------- Hero + home sections ---------- */
 function Hero({posts}) {
-  const p = posts[0];
+  const heroTool = toolById('model-twilight-golden');
+  const p = {before: heroTool.before, after: heroTool.after, arena: 'Austin · Twilight'};
   return (
     <section className="hero">
       <div className="hero-copy">
@@ -678,7 +701,7 @@ function Hero({posts}) {
       </div>
       <div className="hero-frame">
         <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager />
-        <p className="hero-cap">Holding {p.arena} right now. Judge it below, blind.</p>
+        <p className="hero-cap">Twilight Golden, raw to finished. The board below is judged blind.</p>
       </div>
     </section>
   );
@@ -687,7 +710,7 @@ function HomeSections() {
   const [photos, setPhotos] = useState(25);
   const price = photos >= 50 ? 1.50 : photos >= 10 ? 1.75 : 2.00;
   const faqs = [
-    ['How does blind judging work?', 'Names and scores stay blurred until you drag the seam and release. Your verdict is the reveal.'],
+    ['How does blind judging work?', 'Names and scores stay hidden until you drag the seam and release. Your verdict is the reveal.'],
     ['What do I upload?', 'Brackets if you have them, one clear frame if you don’t. Every tool page shows the exact shots, in order, before you upload.'],
     ['What does it cost?', 'Pay per delivered photo. First five are free, no card. No subscription, no minimum.'],
     ['Can a newcomer actually win a board?', 'Yes. Boards are city by category, scores decay, and first frames get judged before the 7 PM settle.']
@@ -695,6 +718,7 @@ function HomeSections() {
   const [open, setOpen] = useState(0);
   return (
     <section className="home-sections">
+      <FeaturedTools />
       <div className="how">
         <h2>Editing, handled end to end</h2>
         <div className="how-grid">
@@ -818,7 +842,7 @@ export default function App() {
     try {
       if (navigator.share) await navigator.share({title: 'The Board — AutoHDR', text, url});
       else { await navigator.clipboard.writeText(url); toast('Link copied. Whoever opens it can recreate the frame.'); }
-    } catch {}
+    } catch { toast(url); }
   }, [toast]);
   const onPublish = useCallback((tool, userImg) => {
     const post = {
@@ -874,8 +898,8 @@ export default function App() {
       </header>
       <div id="main">{page}</div>
       <footer className="footer">
-        <p><strong>AutoHDR · The Board</strong>, a concept for the UI/UX bounty. Frames simulated with the starter kit; nothing uploads, no account needed.</p>
-        <p>Drag the seam. Release to rate. Recreate what beats you.</p>
+        <p><strong>AutoHDR · The Board</strong> — drag the seam, release to rate, recreate what beats you.</p>
+        <p className="footer-fine">Concept entry for the AutoHDR UI/UX bounty, starter-kit frames, edits simulated in-browser</p>
       </footer>
       <nav className="bottomnav" aria-label="Primary mobile">
         {nav.map(([k, href, Icon, label]) => (
