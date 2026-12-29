@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bell, Bookmark, Camera, Check, ChevronRight, Clock3, Crown, Flame, Folder, Heart, Home, Images, Layers, Menu, Pause, Play, Plus, Repeat2, Search, Share2, SlidersHorizontal, Sparkles, Star, Timer, Trophy, Tag, Upload, Wand2, X} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bell, Bookmark, Camera, Check, ChevronRight, Clock3, Crown, EyeOff, Flame, Folder, Heart, Home, Images, Layers, Menu, Pause, Play, Plus, Repeat2, Search, Share2, SlidersHorizontal, Sparkles, Star, Timer, Trophy, Tag, Upload, Wand2, X} from 'lucide-react';
 import data from './data.json';
 import gsap from 'gsap';
 import qrcode from 'qrcode-generator';
@@ -94,13 +94,13 @@ const FILM_POSTS = [
 ];
 
 /* ---------- The Seam: sweep / drag / peek / rate ---------- */
-function Seam({before, after, title, rateable = false, onRate, initial = 50, eager = false, introSweep = false, children, className = ''}) {
+function Seam({before, after, title, judgeable = false, onCompare, initial = 50, eager = false, introSweep = false, children, className = ''}) {
   const [pos, setPos] = useState(initial);
   const [peek, setPeek] = useState(false);
   const [active, setActive] = useState(false);
   const [sweeping, setSweeping] = useState(false);
   const [locked, setLocked] = useState(0);
-  const box = useRef(null), drag = useRef(null), swept = useRef(false), touched = useRef(false);
+  const box = useRef(null), drag = useRef(null), swept = useRef(false), touched = useRef(false), revealTimer = useRef(0);
   const posRef = useRef(initial), targetRef = useRef(initial), rafRef = useRef(0), tween = useRef(null);
   // Damped follow: the seam eases toward the finger instead of snapping to it.
   const follow = useCallback(() => {
@@ -121,7 +121,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
       onUpdate: () => { posRef.current = o.v; targetRef.current = o.v; setPos(o.v); },
       onComplete: () => done && done()});
   }, []);
-  useEffect(() => () => { cancelAnimationFrame(rafRef.current); tween.current?.kill(); }, []);
+  useEffect(() => () => { cancelAnimationFrame(rafRef.current); tween.current?.kill(); clearTimeout(revealTimer.current); }, []);
   useEffect(() => {
     const el = box.current; if (!el || !introSweep || reduced()) return;
     const io = new IntersectionObserver(es => {
@@ -143,11 +143,13 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
       tween.current?.kill(); setSweeping(false);
       if (e.pointerType !== 'mouse') animateTo(posRef.current, initial, 380, 'power3.out');
     }
-    drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, type: e.pointerType};
+    clearTimeout(revealTimer.current); // a new touch cancels any pending reveal
+    drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, type: e.pointerType,
+      startPos: targetRef.current, maxTravel: 0, maxExcursion: 0};
     if (e.pointerType === 'mouse') {
       e.preventDefault(); tween.current?.kill(); setSweeping(false);
       try { box.current.setPointerCapture(e.pointerId); } catch {}
-      drag.current.moved = true; setActive(true); setTarget(pct(e));
+      // No jump on click: seam only follows once the drag is meaningful (move()).
     }
     // Touch/pen: do NOT preventDefault or capture yet. touch-action:pan-y lets
     // the browser own vertical scroll; we only claim the gesture after clear
@@ -157,8 +159,9 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
   const move = e => {
     const d = drag.current; if (!d || e.pointerId !== d.id) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    d.maxTravel = Math.max(d.maxTravel, Math.abs(dx));
     if (!d.moved) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { // vertical wins: browser scrolls, we let go
+      if (e.pointerType !== 'mouse' && Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { // vertical wins: browser scrolls, we let go
         clearTimeout(d.hold); drag.current = null; setPeek(false); return;
       }
       if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) { // clear horizontal intent only
@@ -167,33 +170,48 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
         try { box.current.setPointerCapture(e.pointerId); } catch {}
       } else return;
     }
-    e.preventDefault(); setTarget(pct(e));
+    e.preventDefault();
+    const target = pct(e);
+    d.maxExcursion = Math.max(d.maxExcursion, Math.abs(target - d.startPos));
+    setTarget(target);
   };
   const finish = (rate) => {
     const d = drag.current; drag.current = null; if (!d) return;
     clearTimeout(d.hold); setPeek(false); setActive(false);
     if (d.moved) {
-      // Release is the verdict; the seam then springs back to rest at centre.
+      // Meaningful compare: at least 56px of travel AND the seam carried
+      // 10+ points. A tap or scroll graze doesn't even unlock rating.
       let released = Math.max(2, Math.min(98, targetRef.current));
       if (Math.abs(released - 50) < 1.6) released = 50;
+      const compared = d.maxTravel >= 56 && d.maxExcursion >= 10;
       animateTo(posRef.current, initial, 460, 'power3.out');
-      if (rate && rateable && onRate) { navigator.vibrate?.(6); setLocked(k => k + 1); setTimeout(() => setLocked(0), 780); onRate(released); }
+      // Drag is compare ONLY. It never judges and never reveals — it just
+      // unlocks the explicit Rate step below the frame.
+      if (rate && judgeable && onCompare && compared) onCompare();
     }
   };
   const key = e => {
+    // Arrows compare. Enter/Space marks compared (10+ points) and opens the
+    // Rate step — rating itself is a separate, explicit tap.
+    if ((e.key === 'Enter' || e.key === ' ') && judgeable && onCompare) {
+      e.preventDefault();
+      if (Math.abs(targetRef.current - initial) < 10) return;
+      animateTo(posRef.current, initial, 460, 'power3.out');
+      onCompare();
+      return;
+    }
     const step = e.shiftKey ? 10 : 2; let p = targetRef.current;
     if (e.key === 'ArrowLeft') p = Math.max(2, p - step);
     else if (e.key === 'ArrowRight') p = Math.min(98, p + step);
     else if (e.key === 'Home') p = 2; else if (e.key === 'End') p = 98; else return;
     e.preventDefault(); setActive(true); clearTimeout(drag.current?.keyT); const t=setTimeout(()=>setActive(false),420); drag.current={keyT:t}; animateTo(posRef.current, p, 220, 'power3.out');
-    if (rateable && onRate) onRate(p);
   };
   const shown = peek ? 100 : pos;
   return (
     <div ref={box} style={{'--seam-x': shown + '%'}} className={'seam ' + className + (active ? ' active' : '') + (sweeping ? ' sweeping' : '') + (peek ? ' peeking' : '')}
       onPointerDown={down} onPointerMove={move} onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)}
       onContextMenu={e => e.preventDefault()} onDragStart={e => e.preventDefault()}
-      role="slider" tabIndex={0} aria-label={(title || 'Before and after') + ' — drag to compare, hold to see the raw' + (rateable ? ', release to rate' : '')}
+      role="slider" tabIndex={0} aria-label={(title || 'Before and after') + ' — drag to compare, hold to see the raw' + (judgeable ? ', drag to compare raw and edited. Creator stays hidden until you rate below' : '')}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pos)} onKeyDown={key}>
       <Photo img={after} alt={title ? title + ', edited' : 'Edited photo'} className="seam-img" eager={eager} />
       <div className="seam-raw" style={{clipPath: `inset(0 ${100 - shown}% 0 0)`}}>
@@ -253,12 +271,57 @@ function Count({value, decimals = 0, animateOnMount = false, duration = 520}) {
   return <span ref={ref} className="tnum count-num">{fmt(prev.current)}</span>;
 }
 
+/* ---------- Explicit judging step: Compare -> Rate -> Reveal ---------- */
+function RateStep({open, onOpen, onClose, onSubmit, coach}) {
+  const [hover, setHover] = useState(0);
+  const [chosen, setChosen] = useState(0);
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!open) return (
+    <div className={'blind-instruction' + (coach ? ' coach' : '')}>
+      <span>{coach && <strong>Start here — </strong>}<strong>1 Compare</strong> by dragging · <strong>2 Rate</strong> · <strong>3 Reveal</strong>. Creator hidden until you rate.</span>
+      <button className="rate-open" onClick={onOpen}>Rate this frame</button>
+    </div>);
+  const labels = ['', 'Poor', 'Weak', 'Good', 'Great', 'Exceptional'];
+  const shown = hover || chosen;
+  return (
+    <div className="rate-step" role="group" aria-label="Rate this frame">
+      <div className="rate-step-head">
+        <strong>Rate this frame</strong>
+        <span>{shown ? labels[shown] : 'Tap a star — reveal follows'}</span>
+        <button className="rate-skip" onClick={onClose} aria-label="Skip rating, stay blind">Skip</button>
+      </div>
+      <div className="rate-stars" onMouseLeave={() => setHover(0)}>
+        {[1, 2, 3, 4, 5].map(n => (
+          <button key={n} className={'rate-star' + (n <= shown ? ' on' : '')}
+            aria-label={'Rate ' + n + ' of 5 — ' + labels[n]} aria-pressed={chosen === n}
+            onMouseEnter={() => setHover(n)} onFocus={() => setHover(n)}
+            onClick={() => { if (chosen) return; setChosen(n); navigator.vibrate?.(6);
+              timer.current = setTimeout(() => onSubmit(n), reduced() ? 60 : 340); }}>
+            <Star size={26} fill={n <= shown ? 'currentColor' : 'none'} />
+            <small>{n}</small>
+          </button>))}
+      </div>
+    </div>);
+}
+function YourRating({value}) {
+  if (!(value >= 1 && value <= 5)) return null;
+  return <p className="your-rating" aria-label={'You rated this frame ' + value + ' of 5'}>
+    <span aria-hidden="true">{[1,2,3,4,5].map(n =>
+      <Star key={n} size={14} fill={n <= value ? 'currentColor' : 'none'} />)}</span>
+    You rated {value}/5</p>;
+}
+
 /* ---------- Feed card ---------- */
-function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, saved, onSave}) {
+function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, saved, onSave, coach}) {
   const tool = toolById(post.toolId);
   const revealed = rated != null;
+  const [rateOpen, setRateOpen] = useState(false);
+  const wasBlind = useRef(!revealed);
+  const justRevealed = revealed && wasBlind.current;
+  useEffect(() => { if (revealed) wasBlind.current = false; }, [revealed]);
   return (
-    <article className="frame-card">
+    <article className={'frame-card' + (justRevealed ? ' just-revealed' : '')}>
       {post.film
         ? <div className="film-frame">
             <AutoVideo src={videoSrcFor(tool)} poster={post.after} title={post.title + ' film'} progress />
@@ -267,8 +330,8 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
               <span className="glass-pill dim">{post.hoursAgo}h on the board</span>
             </div>
           </div>
-        : <Seam before={post.before} after={post.after} title={post.title} rateable eager={eager}
-            initial={50} onRate={p => onRate(post.id, Math.round(p))} className="frame-seam">
+        : <Seam before={post.before} after={post.after} title={post.title} judgeable eager={eager}
+            initial={50} onCompare={() => setRateOpen(true)} className="frame-seam">
             <div className="frame-top">
               <span className="glass-pill"><Crown size={13} /> {post.arena}</span>
               <span className="glass-pill dim">{post.hoursAgo < 24 ? post.hoursAgo + 'h' : Math.round(post.hoursAgo / 24) + 'd'} on the board</span>
@@ -276,17 +339,22 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
           </Seam>}
       <div className="frame-meta">
         <button className="who" onClick={() => go('/post/' + post.id)} aria-label={'Open ' + post.title}>
-          <Avatar name={revealed ? post.photographer : '?'} />
+          {revealed ? <Avatar name={post.photographer} />
+            : <span className="avatar covered" aria-hidden="true"><EyeOff size={15} /></span>}
           <span className="who-text" onClick={e => { if (revealed) { e.stopPropagation(); go('/photographer/' + encodeURIComponent(post.photographer)); } }}>
             {revealed ? <><strong>{post.photographer}</strong><small>{post.city} · {post.title}</small></>
-              : <><span className="blind-pill">Blind judging</span><small>{post.title}</small></>}
+              : <><span className="blind-pill"><EyeOff size={12} /> Creator hidden</span><small>{post.title}</small></>}
           </span>
         </button>
-        <div className={'score' + (revealed ? ' revealed' : '')} aria-label={revealed ? 'Score ' + post.score : 'Score hidden until you rate'}>
-          <strong>{revealed ? <Count value={post.score} decimals={2} /> : '—'}</strong>
-          <small>{revealed ? post.judges + ' judges' : 'score hidden'}</small>
+        <div className={'score' + (revealed ? ' revealed' : ' covered')} aria-label={revealed ? 'Score ' + post.score : 'Score hidden until you judge'}>
+          <strong>{revealed ? <Count value={post.score} decimals={2} animateOnMount={justRevealed} duration={760} /> : '•••'}</strong>
+          <small>{revealed ? post.judges + ' judges' : 'hidden until you judge'}</small>
         </div>
       </div>
+      {!revealed && <RateStep open={rateOpen} coach={coach}
+        onOpen={() => setRateOpen(true)} onClose={() => setRateOpen(false)}
+        onSubmit={stars => onRate(post.id, stars)} />}
+      {revealed && <YourRating value={rated} />}
       <div className="frame-actions">
         <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate with ' + tool.title}>
           <Repeat2 size={16} /> <span className="act-text">Recreate</span>
@@ -377,7 +445,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
   return (
     <main className="page board-page">
       <Hero posts={posts} />
-      <p className="orient">Drag a seam to judge blind. No sign-up.</p>
+      <p className="orient">Blind judging: <strong>compare</strong> by dragging, <strong>rate</strong> 1–5, then the creator <strong>reveals</strong>.</p>
       <div className="feed-tabs" role="tablist" aria-label="Feed">
         {[['foryou','For you'],['following','Following'],['leaders','Leaders']].map(([k,label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''}
@@ -386,7 +454,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
       <header className="board-head">
         <div>
           <h1>Hold the board.</h1>
-          <p>Drag the seam. Where you release is your verdict.</p>
+          <p>Compare raw to edited. Rate it. Then see who made it.</p>
         </div>
         <div className="settle-chip"><span className="live-dot" /> Settles 7 PM · <strong className="tnum">{cd}</strong></div>
       </header>
@@ -437,7 +505,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
       )}
       <div className="board-grid">
         <div className="feed">
-          {list.map((p, i) => <PostCard key={p.id} post={p} eager={i === 0} rated={rated[p.id]} respect={respect[p.id]}
+          {list.map((p, i) => <PostCard key={p.id} post={p} eager={i === 0} coach={p.id === (list.find(x => rated[x.id] == null && !x.film) || {}).id} rated={rated[p.id]} respect={respect[p.id]}
             saved={saved.includes(p.id)} onSave={onSave}
             onRate={onRate} onRespect={onRespect} onShare={onShare} />)}
           {!list.length && <div className="empty"><h2>{tab === 'following' ? 'Nobody you follow is on this board yet.' : 'No frames on this board yet.'}</h2><p>{tab === 'following' ? 'Follow a photographer from their profile and their frames land here.' : "First holder takes it. That's the point."}</p>
@@ -713,17 +781,18 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
   const trail = posts.filter(p => p.toolId === post.toolId && p.id !== post.id).slice(0, 4);
   const [mode, setMode] = useState(post.film ? 'film' : 'seam');
   const [flick, setFlick] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
   useEffect(()=>{ if(mode!=='flicker'||reduced()) return; const id=setInterval(()=>setFlick(f=>!f),900); return ()=>clearInterval(id); },[mode]);
   return (
     <main className="page post-page">
       <button className="back" onClick={() => history.length > 1 ? history.back() : go('/')}><ArrowLeft size={16} /> The Board</button>
-      {shared && <p className="orient">Shared frame — drag to judge blind, then recreate it.</p>}
+      {shared && <p className="orient">Shared frame — compare, rate blind, then recreate it.</p>}
       <div className="post-layout">
         <section>
           {mode === 'film' && post.film && <div className="film-frame post-film">
             <AutoVideo src={videoSrcFor(tool)} poster={post.after} title={post.title + ' film'} progress controls /></div>}
-          {mode === 'seam' && <Seam before={post.before} after={post.after} title={post.title} rateable className="post-seam" eager
-            initial={50} onRate={p => onRate(post.id, Math.round(p))} />}
+          {mode === 'seam' && <Seam before={post.before} after={post.after} title={post.title} judgeable className="post-seam" eager
+            initial={50} onCompare={() => setRateOpen(true)} />}
           {mode === 'side' && <div className="side-compare">
             <figure><Photo img={post.before} alt="Raw frame"/><figcaption>RAW</figcaption></figure>
             <figure><Photo img={post.after} alt="Edited frame"/><figcaption>EDITED</figcaption></figure></div>}
@@ -733,16 +802,23 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             {[...(post.film ? [['film','Film']] : []),['seam','Seam'],['side','Side by side'],['flicker','Flicker A/B']].map(([k,label])=>(
               <button key={k} className={'chip small'+(mode===k?' on':'')} aria-pressed={mode===k} onClick={()=>setMode(k)}>{label}</button>))}
           </div>
-          <p className="drag-hint">Drag to judge · release to rate · hold to hold the raw</p>
+          <p className="drag-hint">{rated[post.id] != null
+            ? 'Drag to compare · hold to hold the raw'
+            : '1 Compare by dragging · 2 Rate · 3 Reveal. Dragging alone never reveals.'}</p>
+          {rated[post.id] == null && <RateStep open={rateOpen}
+            onOpen={() => setRateOpen(true)} onClose={() => setRateOpen(false)}
+            onSubmit={stars => onRate(post.id, stars)} />}
+          {rated[post.id] != null && <YourRating value={rated[post.id]} />}
         </section>
         <aside className="post-side">
           <span className="glass-pill dark"><Crown size={13} /> {post.arena}</span>
           <h1>{post.title}</h1>
-          <div className="post-who"><Avatar name={rated[post.id] != null ? post.photographer : '?'} size={40} />
+          <div className="post-who">{rated[post.id] != null ? <Avatar name={post.photographer} size={40} />
+              : <span className="avatar covered" style={{width: 40, height: 40}} aria-hidden="true"><EyeOff size={17} /></span>}
             <div>{rated[post.id] != null
               ? <><strong>{post.photographer}</strong><small>{post.city}</small></>
-              : <><span className="blind-pill">Blind judging</span><small>Name + score after your verdict</small></>}</div>
-            <div className="score big"><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} /> : '—'}</strong><small>{rated[post.id] != null ? post.judges + ' judges' : 'score hidden'}</small></div>
+              : <><span className="blind-pill"><EyeOff size={12} /> Creator hidden</span><small>Reveals after you judge</small></>}</div>
+            <div className={'score big' + (rated[post.id] != null ? ' revealed' : ' covered')}><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} animateOnMount duration={760} /> : '•••'}</strong><small>{rated[post.id] != null ? post.judges + ' judges' : 'hidden until you judge'}</small></div>
           </div>
           <p className="post-note">“{post.note}”</p>
           <dl className="meta-grid">
@@ -890,7 +966,7 @@ function BoardsPage({posts}) {
             <ul className="why-list">
               <li><strong>Holders defend weekly.</strong> A crown you keep is a crown you can lose.</li>
               <li><strong>Tool creators climb too.</strong> Every recreate credits the photographer and the tool.</li>
-              <li><strong>Blind judging.</strong> Reputation doesn't rate the frame. The seam does.</li>
+              <li><strong>Blind judging.</strong> Compare, rate 1–5, then the name reveals. Reputation can't sway the score.</li>
               <li><strong>Decay.</strong> Old frames fade, so tonight always matters.</li>
             </ul>
           </section>
@@ -1040,7 +1116,7 @@ function HomeSections({posts}) {
   const cd = useCountdown();
   const top = [...posts].sort((a,b)=>b.score-a.score).slice(0,4);
   const faqs = [
-    ['How does blind judging work?', 'Names and scores stay hidden until you drag the seam and release.'],
+    ['How does blind judging work?', 'Drag to compare raw and edited — that never reveals anything. Then rate 1–5; only after your rating does the creator and score reveal. Skip and it stays blind.'],
     ['What do I upload?', 'Brackets if you have them, one clear frame if you don’t. Each tool shows the exact shots, in order.'],
     ['Can a newcomer win?', 'Yes. Boards are city by category and scores decay nightly.']
   ];
@@ -1146,7 +1222,7 @@ function PricingPage() {
 function Trailer({posts}) {
   const scenes = [
     ['Drag the seam', 'Raw to edited. Light spills from the seam — the Exposure Bloom.'],
-    ['Release to judge blind', 'No names, no scores. Your release is the verdict.'],
+    ['Compare, rate, reveal', 'Drag to compare. Rate 1–5. Only then does the name show.'],
     ['Recreate what beats you', 'One tap preloads the exact tool, credited both ways.'],
     ['Hold the board tonight', 'Boards settle at seven. Holders defend or hand over.']
   ];
@@ -1185,7 +1261,7 @@ function Trailer({posts}) {
 /* ---------- Walkthrough: coach marks, never a gate ---------- */
 const WALK_STEPS = [
   {route:'/', sel:'.hero-seam', title:'Drag the seam', body:'Raw left, edited right. Light spills from the seam as it moves — the Exposure Bloom. It follows gently, never jumps.'},
-  {route:'/', sel:'.frame-seam', title:'Release to judge blind', body:'Names and scores stay hidden until you let go. Where you release is your verdict — the work is judged, not the name.'},
+  {route:'/', sel:'.frame-seam', title:'Compare, rate, reveal', body:'Drag to compare raw and edited — dragging never reveals. Rate 1–5 and only then do creator and score show. The work is judged, not the name.'},
   {route:'/', sel:'.frame-actions .act.primary', title:'Recreate what beats you', body:'One tap preloads the exact tool that made the frame, credited to photographer and tool creator.'},
   {route:'/tool/clip-five-shot-sunlit-architecture-montage', sel:'.slots', title:'Inputs, in order', body:'Five shots, numbered. Slot 2 wide window, slot 3 tight window — no guessing what to upload.'},
   {route:'/boards', sel:'.standings', title:'Hold a board tonight', body:'City by category arenas settle at 7 PM. Holders defend, scores decay, a newcomer can take one tonight.'},
@@ -1262,11 +1338,11 @@ function CaseStudyPage() {
       <h2>The problem</h2>
       <p>Creative engineers ship tools weekly and market them through influencers. A photographer lands cold, on a phone, mid-scroll. If they cannot tell what to upload — in order, including telling two window shots apart — the loop dies. And a feed of finished work only compounds if posting, judging and recreating feed each other.</p>
       <h2>What the research said</h2>
-      <p>We studied the field and the brief, then built our own answer: orientation without a gate, how-made on every post, room filters photographers think in, honest disclosure, and our spikes — blind seam judging, winnable arenas, and light as the signature. Mechanisms learned, expression ours.</p>
+      <p>We studied the field and the brief, then built our own answer: orientation without a gate, how-made on every post, room filters photographers think in, honest disclosure, and our spikes — blind compare-rate-reveal judging, winnable arenas, and light as the signature. Mechanisms learned, expression ours.</p>
       <h2>The concept</h2>
       <p>City-by-category arenas with a holder who defends nightly. Judging is blind and physical: drag the raw-to-edit seam, release where the edit earns it. Recreate preloads the exact tool and credits photographer and creator, so status compounds on both sides. Scores decay, boards settle at seven, newcomers get judged first.</p>
       <h2>The signature: Exposure Bloom</h2>
-      <p>As the seam carries raw into edited, light spills from the seam into the frame. Release and the bloom pulses as the name reveals. One gesture is proof, rating and brand at once — repeatable on hero, feed, tool, publish, and owned by nobody else in the field.</p>
+      <p>As the seam carries raw into edited, light spills from the seam into the frame while you compare. Judging is a separate, explicit step — rate 1–5, then the name reveals with a bloom pulse. Compare, rate, reveal: proof first, verdict second, brand throughout.</p>
       <h2>Motion, mobile, cuts</h2>
       <p>Studio tokens: one hero motion per screen, interruptible everything, exits faster than enters, transform/opacity/clip-path only. Mobile first at 390px: 46px action pills, opaque bottom nav, near-square crops for landscape frames, blur-up photo loading with zero shift. Cut on purpose: global leaderboard, XP and badge walls, daily streaks, wrapper gates, scroll-jacking, decorative parallax.</p>
       <h2>How we'd know it's working</h2>
@@ -1292,7 +1368,7 @@ function HandoverPage() {
     ['Motion tokens', 'press 120 · micro 160 · UI 220 · exit 160 · sheet 380 · page 320 · reveal 640 · sweep/bloom 1100 cap'],
     ['Eases', 'out cubic-bezier(.23,1,.32,1) · inout (.77,0,.175,1) · drawer (.32,.72,0,1) · snappy (.2,.8,.2,1)'],
     ['Seam component', 'Pointer capture, axis-lock vs scroll, elastic ends, keyboard slider contract, hold-to-peek, Bloom spill follows --seam-x'],
-    ['Data model', 'Post{arena, category, toolId, score, judges, recreated, respect} · Tool{kind, creator, ports/slots, requirements} · Rating is seam position 2-98'],
+    ['Data model', 'Post{arena, category, toolId, score, judges, recreated, respect} · Tool{kind, creator, ports/slots, requirements} · Rating is explicit 1–5 stars, submitted after comparing; drag alone never reveals'],
     ['Tools plug in', 'Catalog entry + ordered input slots + example pair; feed filter, recreate and how-made derive automatically'],
     ['Boards', 'Arena = city × category; score decays hourly; settle 19:00 local; holder = rank 1; tick re-sorts with FLIP'],
     ['Accessibility', '44px+ targets, focus-visible mint ring (keyboard only), reduced-motion dissolves, aria slider/labels, contrast-scrim labels over photos'],
@@ -1470,7 +1546,7 @@ function TrailerPlayer() {
 }
 function TrailerPage({posts, startWalk}) {
   return (<main className="page"><header className="page-head"><h1>The loop, in 18 seconds.</h1>
-    <p>Drag, judge blind, recreate, hold the board. Then drive it yourself.</p></header>
+    <p>Compare, rate blind, reveal, recreate. Then drive it yourself.</p></header>
     <TrailerPlayer />
     <Trailer posts={posts}/>
     <div className="ed-cta"><button className="btn mint big" onClick={startWalk}><Play size={16}/> Walkthrough</button>
@@ -1557,7 +1633,7 @@ function ReviewLanding({startWalk}) {
       <div className="landing-grid">
         <section className="landing-copy">
           <h1>Edit the shoot.<br />Hold the board.</h1>
-          <p>Blind judging by seam, city boards that settle nightly. Drag the frame.</p>
+          <p>Blind judging: compare, rate, reveal. City boards settle nightly.</p>
           <button className="btn mint big landing-open" onClick={enterApp}>
             Open prototype <ArrowRight size={18} /></button>
           <small className="landing-note">Works signed-out, mobile + desktop. Frames simulated in-browser, nothing uploads.</small>
@@ -1574,7 +1650,7 @@ function ReviewLanding({startWalk}) {
         <section className="landing-frame" aria-label="Drag the seam">
           <Seam before={heroTool.before} after={heroTool.after} title="Melt Blue Hour, daylight to dusk"
             className="hero-seam landing-seam" eager introSweep />
-          <p className="hero-cap">Melt Blue Hour — daylight to dusk in one drag. Release is the verdict.</p>
+          <p className="hero-cap">Melt Blue Hour — daylight to dusk in one drag.</p>
         </section>
       </div>
     </main>);
@@ -1583,12 +1659,12 @@ function ReviewLanding({startWalk}) {
 export default function App() {
   const route = useRoute();
   const [posts, setPosts] = useState(() => [...store.get('published', []), ...POSTS0.slice(0, 3), FILM_POSTS[0], ...POSTS0.slice(3, 9), FILM_POSTS[1], ...POSTS0.slice(9)]);
-  const [rated, setRated] = useState(() => store.get('rated', {}));
+  const [rated, setRated] = useState(() => store.get('rated-v2', {}));
   const [respect, setRespect] = useState(() => store.get('respect', {}));
-  const onRate = useCallback((id, pos) => {
+  const onRate = useCallback((id, stars) => {
     setRated(prev => {
       if (prev[id] != null) return prev;
-      const next = {...prev, [id]: pos}; store.set('rated', next);
+      const next = {...prev, [id]: stars}; store.set('rated-v2', next);
       return next;
     });
   }, []);
@@ -1732,15 +1808,15 @@ export default function App() {
         <nav className="topnav extra" aria-label="More">
           <button className={routeKey === 'styles' ? 'on' : ''} onClick={() => go('/styles')} aria-current={routeKey === 'styles' ? 'page' : undefined}>Styles</button>
         </nav>
-        <button className="icon-btn labelled" onClick={() => setSheetKind('search')} aria-label="Search"><Search size={18}/><span>Search</span></button>
-        <button className="icon-btn labelled bell" onClick={() => setSheetKind('notifs')} aria-label="Notifications">
-          <Bell size={18}/><span>Alerts</span>{!readNotifs && <span className="bell-dot"/>}</button>
-        <button className="icon-btn labelled" onClick={() => setSheetKind('menu')} aria-label="Menu"><Menu size={19}/><span>Menu</span></button>
+        <button className="icon-btn" onClick={() => setSheetKind('search')} aria-label="Search" title="Search"><Search size={20}/></button>
+        <button className="icon-btn bell" onClick={() => setSheetKind('notifs')} aria-label="Notifications" title="Notifications">
+          <Bell size={20}/>{!readNotifs && <span className="bell-dot"/>}</button>
+        <button className="icon-btn" onClick={() => setSheetKind('menu')} aria-label="Menu" title="Menu"><Menu size={21}/></button>
         <button className="btn mint top-cta" onClick={() => go('/create')}><Camera size={16} /> Put a frame up</button>
       </header>}
       <div id="main">{page}</div>
       {!isSubmission && <footer className="footer">
-        <p><strong>AutoHDR · The Board</strong> — drag the seam, release to rate, recreate what beats you.</p>
+        <p><strong>AutoHDR · The Board</strong> — compare, rate blind, reveal, recreate what beats you.</p>
         <nav className="footer-links" aria-label="More">
           <button onClick={() => go('/how')}>How it works</button>
           <button onClick={() => go('/train')}>Train your style</button>

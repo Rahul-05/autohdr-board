@@ -1042,21 +1042,15 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
 .topbar{padding-top:calc(10px + env(safe-area-inset-top))}
 .sheet{max-height:min(88dvh,760px)}
 /* Top bar: left wordmark, right labelled actions, 44px, no crowding at 360 */
-.icon-btn.labelled{width:auto;min-width:46px;height:46px;border-radius:14px;flex-direction:column;gap:1px;padding:4px 7px}
-.icon-btn.labelled span{font-size:9px;font-weight:750;letter-spacing:.02em;line-height:1}
-.icon-btn.labelled .bell-dot{top:6px;right:8px}
 @media(max-width:720px){
  .topbar{gap:6px;padding-left:12px;padding-right:10px}
  .wordmark{font-size:16.5px;margin-right:auto}
  .walk-btn{min-height:44px;padding:0 12px}
- .icon-btn.labelled{min-width:44px;height:44px;padding:3px 5px}
  .top-cta{display:none}
 }
 @media(max-width:380px){
  .wordmark{font-size:15.5px}
  .walk-btn{padding:0 10px;font-size:12.5px}
- .icon-btn.labelled{min-width:42px}
- .icon-btn.labelled span{font-size:8.5px}
 }
 /* Reviewer landing */
 .landing{min-height:100dvh;max-width:1240px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom));
@@ -1315,3 +1309,44 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
 
 /* Inline feedback only — nothing floats over nav or buttons */
 .inline-error{margin:2px 0 0;color:#ffb4c0;font-size:14px;font-weight:650;line-height:1.45}
+
+/* Top bar: icon-only actions, 44px, logo left / icons right balanced */
+.topbar{gap:8px}
+.icon-btn{width:44px;height:44px;min-width:44px;border-radius:50%}
+.icon-btn .bell-dot{top:9px;right:10px}
+@media(max-width:720px){.topbar{gap:6px}.wordmark{margin-right:auto}}
+/* Blind judging: covered state is deliberate, instruction is one plain line */
+.avatar.covered{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;
+ border-radius:50%;background:var(--panel-solid);border:1px dashed var(--mint-45);color:var(--pale)}
+.blind-pill svg{flex:none}
+.blind-pill::before{display:none}
+.score.covered strong{color:var(--faint);letter-spacing:.18em;font-size:19px}
+.score.big.covered strong{color:var(--faint);font-size:24px}
+.blind-instruction{margin:10px 4px 0;color:var(--muted);font-size:14px;line-height:1.45}
+.blind-instruction strong{color:var(--mint)}
+.blind-instruction.coach{color:var(--ink);background:var(--mint-07);border:1px solid var(--mint-30);
+ border-radius:12px;padding:9px 12px;margin-left:0;margin-right:0}
+.frame-card.just-revealed .frame-meta{animation:revealedin 520ms var(--ease-out)}
+.frame-card.just-revealed .score.revealed strong{animation:revealname 520ms var(--ease-out)}
+@keyframes revealedin{from{opacity:.35;filter:blur(5px);transform:translateY(4px)}to{opacity:1;filter:blur(0);transform:none}}
+@media(prefers-reduced-motion:reduce){.frame-card.just-revealed .frame-meta,.frame-card.just-revealed .score.revealed strong{animation:none}}
+
+/* Explicit Rate step: Compare -> Rate -> Reveal */
+.blind-instruction{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.blind-instruction>span{flex:1;min-width:min(240px,100%)}
+.rate-open{flex:none;min-height:44px;padding:10px 16px;border-radius:99px;border:1px solid var(--mint-45);
+ color:var(--mint);font-weight:800;background:var(--mint-07)}
+.rate-step{margin:12px 0 0;border:1px solid var(--mint-30);background:var(--mint-07);
+ border-radius:16px;padding:14px 16px;animation:revealedin 320ms var(--ease-out)}
+.rate-step-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rate-step-head strong{font-size:16px}
+.rate-step-head span{color:var(--muted);font-size:13.5px}
+.rate-skip{margin-left:auto;min-height:44px;padding:8px 12px;color:var(--muted);font-weight:750}
+.rate-stars{display:flex;gap:6px;margin-top:8px}
+.rate-star{flex:1;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ border-radius:14px;border:1px solid var(--line);color:var(--faint);background:rgba(5,18,22,.5)}
+.rate-star small{font-size:11px;font-weight:750}
+.rate-star.on{color:var(--mint);border-color:var(--mint-45);background:var(--mint-13)}
+.your-rating{display:flex;align-items:center;gap:8px;margin:10px 4px 0;color:var(--mint);font-weight:750;font-size:14px}
+.your-rating>span{display:inline-flex;gap:2px}
+@media(prefers-reduced-motion:reduce){.rate-step{animation:none}}
