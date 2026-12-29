@@ -336,7 +336,7 @@ function Rail({posts, rated}) {
   );
 }
 
-function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, saved, onSave, following, startWalk, tourHint, dismissTour}) {
+function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, saved, onSave, following}) {
   const arenas = ['All boards', ...new Set(posts.map(p => p.arena))];
   const [arena, setArena] = useState('All boards');
   const [room, setRoom] = useState('All rooms');
@@ -377,9 +377,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
   return (
     <main className="page board-page">
       <Hero posts={posts} />
-      <p className="orient">Drag a seam to judge blind. No sign-up.
-        {tourHint && <span className="tour-hint"><button className="orient-tour hint" onClick={startWalk} aria-label="Take the guided tour"><Play size={14} fill="currentColor" /> New here? Tour</button>
-          <button className="tour-dismiss" onClick={dismissTour} aria-label="Dismiss tour hint"><X size={14} /></button></span>}</p>
+      <p className="orient">Drag a seam to judge blind. No sign-up.</p>
       <div className="feed-tabs" role="tablist" aria-label="Feed">
         {[['foryou','For you'],['following','Following'],['leaders','Leaders']].map(([k,label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''}
@@ -564,11 +562,12 @@ function Processing({words, onDone}) {
   );
 }
 
-function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
+function ToolPage({tool, posts, onPublish, fromPost, saved, onSave}) {
   const [stage, setStage] = useState('example'); // example | processing | result
   const [userImg, setUserImg] = useState(null);
   const [slotIdx, setSlotIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [fileError, setFileError] = useState('');
   const fileRef = useRef(null);
   const slots = slotsFor(tool);
   const examples = posts.filter(p => p.toolId === tool.id);
@@ -577,16 +576,15 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
   const words = tool.kind === 'Photo Presets' ? ['Reading the sky…', 'Relighting the exterior…', 'Holding the windows…', 'Balancing blue hour…']
     : isVideo ? ['Matching your shots to the cut…', 'Timing the moves…', 'Grading every frame…', 'Rendering the moment…']
     : ['Blending brackets…', 'Pulling windows…', 'Straightening verticals…', 'Balancing color…'];
-  const startWith = img => { setUserImg(img); setStage('processing'); };
+  const startWith = img => { setFileError(''); setUserImg(img); setStage('processing'); };
   const onFile = e => {
     const f = e.target.files?.[0]; if (!f) return;
-    if (!f.type.startsWith('image/')) { toast('That file won’t work — JPG, PNG or RAW preview.'); return; }
+    if (!f.type.startsWith('image/')) { setFileError('That file won’t work — use JPG, PNG or a RAW preview.'); return; }
     startWith({src: URL.createObjectURL(f), w: 1200, h: 900, tone: '#1a2f33', mine: true, name: f.name});
   };
   const sample = () => startWith({...((examples[0] || posts[0]).before), sampleAfter: (examples[0] || posts[0]).after});
   const publish = () => {
     onPublish(tool, userImg);
-    toast('On the board. Blind judging starts now.');
     go('/');
   };
   return (
@@ -668,6 +666,7 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} aria-label="Upload a photo" />
             <button className="btn mint big" onClick={() => fileRef.current?.click()}>Choose a photo</button>
             <button className="btn ghost" onClick={sample}>Use a sample</button>
+            {fileError && <p className="inline-error" role="alert">{fileError}</p>}
             <small>{tool.credits} credits per photo · balance {CREDITS} · concept preview, your file never leaves this tab</small>
             <button className="btn ghost" onClick={() => onSave(tool.id)} aria-pressed={saved.includes(tool.id)}>
               <Bookmark size={15} fill={saved.includes(tool.id) ? 'currentColor' : 'none'} /> {saved.includes(tool.id) ? 'Saved' : 'Save'}</button>
@@ -908,7 +907,7 @@ function BoardsPage({posts}) {
 /* ---------- Create ---------- */
 const SHOOT_TYPES = [['Twilight exterior', 'model-twilight-golden'], ['Kitchen', 'model-true'], ['Living room', 'model-folio'],
   ['Whole tour', 'film-vice-city'], ['Blue hour', 'preset-melt-blue-hour'], ['Five-shot film', 'clip-five-shot-sunlit-architecture-montage']];
-function CreatePage({toast}) {
+function CreatePage() {
   const [shoot, setShoot] = useState(SHOOT_TYPES[0]);
   return (
     <main className="page">
@@ -1309,7 +1308,7 @@ function HandoverPage() {
         {rows.map(([k, v]) => <div key={k}><strong>{k}</strong><span>{v}</span></div>)}
       </div>
       <h2>Component inventory</h2>
-      <p>Seam (sweep/drag/peek/rate/Bloom), PostCard, FilterSheet, Standings with FLIP tick, Pricing calculator instrument, Processing scan, Walkthrough coach marks, Trailer reel, Toast/activity, BottomNav. Each state — hover, focus, active, disabled, loading, empty — is designed, not defaulted.</p>
+      <p>Seam (sweep/drag/peek/rate/Bloom), PostCard, FilterSheet, Standings with FLIP tick, Pricing calculator instrument, Processing scan, Walkthrough coach marks, Trailer reel, inline action feedback, BottomNav. Each state — hover, focus, active, disabled, loading, empty — is designed, not defaulted.</p>
       <div className="ed-cta">
         <button className="btn mint big" onClick={() => go('/case-study')}>Case study</button>
         <button className="btn ghost big" onClick={() => go('/tools')}>Browse the tools</button>
@@ -1509,7 +1508,8 @@ function SearchSheetBody({onClose}) {
     {!!q && !tools.length && <button className="btn ghost wide" onClick={()=>submit(q)}>Search frames</button>}
   </div>);
 }
-function InvitePage({toast}) {
+function InvitePage() {
+  const [copied, setCopied] = useState(false);
   const link = location.origin + location.pathname + '#/invite?from=you';
   const cd = useCountdown();
   const holder = [...POSTS0].filter(p => p.arena === 'Austin · Twilight').sort((a, b) => b.score - a.score)[0];
@@ -1532,7 +1532,7 @@ function InvitePage({toast}) {
     <section className="invite-link-card" aria-label="Your invite link">
       <h2>Your invite link</h2>
       <p className="invite-link tnum">{link}</p>
-      <button className="btn mint" onClick={async()=>{try{await navigator.clipboard.writeText(link);toast('Invite link copied. 25 credits each.');}catch{toast(link);}}}>Copy invite link</button>
+      <button className="btn mint" aria-live="polite" onClick={async()=>{try{await navigator.clipboard.writeText(link);setCopied(true);setTimeout(()=>setCopied(false),2400);}catch{setCopied(false);}}}>{copied ? 'Copied — 25 credits each' : 'Copy invite link'}</button>
     </section>
     <div className="how-strip steps-grid" aria-label="How invites work">
       <span><strong>1</strong>They publish</span><span><strong>2</strong>Blind judging</span>
@@ -1585,25 +1585,18 @@ export default function App() {
   const [posts, setPosts] = useState(() => [...store.get('published', []), ...POSTS0.slice(0, 3), FILM_POSTS[0], ...POSTS0.slice(3, 9), FILM_POSTS[1], ...POSTS0.slice(9)]);
   const [rated, setRated] = useState(() => store.get('rated', {}));
   const [respect, setRespect] = useState(() => store.get('respect', {}));
-  const [toastMsg, setToastMsg] = useState('');
-  const toastTimer = useRef(0);
-  const toast = useCallback(msg => {
-    setToastMsg(msg); clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToastMsg(''), 3200);
-  }, []);
   const onRate = useCallback((id, pos) => {
     setRated(prev => {
       if (prev[id] != null) return prev;
       const next = {...prev, [id]: pos}; store.set('rated', next);
-      const p = posts.find(x => x.id === id);
-      if (p) toast(`Rated. ${p.photographer} · ${p.score.toFixed(2)} — ${p.arena}`);
       return next;
     });
-  }, [posts, toast]);
+  }, []);
   const onRespect = useCallback(id => {
     setRespect(prev => { const next = {...prev, [id]: !prev[id]}; store.set('respect', next); return next; });
   }, []);
-  const onShare = useCallback(post => setSharePost(post), []);
+  const [shareCopied, setShareCopied] = useState(false);
+  const onShare = useCallback(post => { setShareCopied(false); setSharePost(post); }, []);
   const onPublish = useCallback((tool, userImg) => {
     const post = {
       id: 'post-you-' + Date.now(), title: 'Your frame, first night', photographer: 'You', city: 'Austin, TX',
@@ -1623,22 +1616,19 @@ export default function App() {
   const [saved, setSaved] = useState(() => store.get('saved', []));
   const onSave = useCallback(id => setSaved(prev => {
     const next = prev.includes(id) ? prev.filter(x=>x!==id) : [...prev, id];
-    store.set('saved', next); toast(prev.includes(id) ? 'Removed from Saved.' : 'Saved. Find it in Saved.');
-    return next; }), [toast]);
+    store.set('saved', next);
+    return next; }), []);
   const [following, setFollowing] = useState(() => store.get('following', []));
   const onFollow = useCallback(name => setFollowing(prev => {
     const next = prev.includes(name) ? prev.filter(x=>x!==name) : [...prev, name];
-    store.set('following', next); toast(prev.includes(name) ? 'Unfollowed ' + name + '.' : 'Following ' + name + '. Their frames land in Following.');
-    return next; }), [toast]);
+    store.set('following', next);
+    return next; }), []);
   const [sheetKind, setSheetKind] = useState('');
   const [sharePost, setSharePost] = useState(null);
   const [readNotifs, setReadNotifs] = useState(() => store.get('notifs-read', false));
-  const [activity, setActivity] = useState('');
   const [walk, setWalk] = useState(false);
-  const [tourHint, setTourHint] = useState(() => { try { return localStorage.getItem('board-walkthrough-done') !== '1'; } catch { return true; } });
-  const startWalk = useCallback(() => { setSheetKind(''); setTourHint(false); setWalk(true); }, []);
-  const closeWalk = useCallback(() => { setWalk(false); setTourHint(false); try { localStorage.setItem('board-walkthrough-done', '1'); } catch {} }, []);
-  const dismissTour = useCallback(() => { setTourHint(false); try { localStorage.setItem('board-walkthrough-done', '1'); } catch {} }, []);
+  const startWalk = useCallback(() => { setSheetKind(''); setWalk(true); }, []);
+  const closeWalk = useCallback(() => setWalk(false), []);
   const [celebrate, setCelebrate] = useState(0);
   useEffect(() => { // choreographed page enter, no ghost double-render
     if (reduced()) return;
@@ -1673,19 +1663,6 @@ export default function App() {
     });
     return () => cleanups.forEach(f => f());
   }, [route]);
-  useEffect(() => { // live activity moments
-    const msgs = ['Maya just took Austin · Twilight', 'A frame was recreated 12× in the last hour',
-      'Denver · Interiors settles at 7 PM', 'Newcomer slot: first frame gets judged first'];
-    let i = 0, show, hide;
-    const cycle = () => {
-      if (i >= msgs.length) return;
-      setActivity(msgs[i++]);
-      hide = setTimeout(() => setActivity(''), 4200);
-      show = setTimeout(cycle, 16000);
-    };
-    show = setTimeout(cycle, 9000);
-    return () => { clearTimeout(show); clearTimeout(hide); };
-  }, []);
   useEffect(() => { // keyboard shortcuts 1-4
     const f = e => {
       if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
@@ -1705,7 +1682,7 @@ export default function App() {
   const isSubmission = ['review', 'case-study', 'handover', 'trailer'].includes(parts[0]);
   if (isLanding) { page = <ReviewLanding startWalk={startWalk} />; active = 'more'; }
   else if (parts[0] === 'tools') { page = <ToolsPage />; active = 'tools'; }
-  else if (parts[0] === 'tool') { page = <ToolPage tool={toolById(parts[1])} posts={posts} onPublish={onPublish} toast={toast} fromPost={query.get('from')} saved={saved} onSave={onSave} />; active = 'tools'; }
+  else if (parts[0] === 'tool') { page = <ToolPage tool={toolById(parts[1])} posts={posts} onPublish={onPublish} fromPost={query.get('from')} saved={saved} onSave={onSave} />; active = 'tools'; }
   else if (parts[0] === 'post') {
     const post = posts.find(p => p.id === parts[1]) || posts[0];
     page = <PostPage post={post} posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} shared={query.get('shared')} saved={saved} onSave={onSave} following={following} onFollow={onFollow} />; active = 'board';
@@ -1714,7 +1691,7 @@ export default function App() {
   else if (parts[0] === 'pricing') { page = <PricingPage />; active = 'pricing'; }
   else if (parts[0] === 'photographer') { page = <ProfilePage name={decodeURIComponent(parts[1] || '')} posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} saved={saved} onSave={onSave} following={following} onFollow={onFollow} />; active = 'board'; }
   else if (parts[0] === 'boards') { page = <BoardsPage posts={posts} />; active = 'boards'; }
-  else if (parts[0] === 'create') { page = <CreatePage toast={toast} />; active = 'create'; }
+  else if (parts[0] === 'create') { page = <CreatePage />; active = 'create'; }
   else if (parts[0] === 'case-study') { page = <CaseStudyPage />; active = 'more'; }
   else if (parts[0] === 'handover') { page = <HandoverPage />; active = 'more'; }
   else if (parts[0] === 'train') { page = <TrainPage />; active = 'tools'; }
@@ -1722,10 +1699,10 @@ export default function App() {
   else if (parts[0] === 'you') { page = <YouPage posts={posts} rated={rated} respect={respect} saved={saved} following={following} />; active = 'more'; }
   else if (parts[0] === 'saved') { page = <SavedPage posts={posts} saved={saved} onSave={onSave} />; active = 'more'; }
   else if (parts[0] === 'files') { page = <FilesPage posts={posts} folder={parts[1]} />; active = 'more'; }
-  else if (parts[0] === 'invite') { page = <InvitePage toast={toast} />; active = 'more'; }
+  else if (parts[0] === 'invite') { page = <InvitePage />; active = 'more'; }
   else if (parts[0] === 'trailer') { page = <TrailerPage posts={posts} startWalk={startWalk} />; active = 'more'; }
   else if (parts[0] === 'search') { page = <SearchPage posts={posts} query={query} />; active = 'tools'; }
-  else page = <BoardPage posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} query={query} saved={saved} onSave={onSave} following={following} startWalk={startWalk} tourHint={tourHint} dismissTour={dismissTour} />;
+  else page = <BoardPage posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} query={query} saved={saved} onSave={onSave} following={following} />;
 
   const routeKey = parts[0] || 'board';
   const nav = [['board', '/', Home, 'Board'], ['tools', '/tools', Wand2, 'Tools'], ['create', '/create', Plus, 'Create'], ['boards', '/boards', Trophy, 'Boards'], ['pricing', '/pricing', Tag, 'Pricing'], ['more', '/you', Menu, 'More']];
@@ -1838,16 +1815,13 @@ export default function App() {
           <ShareQr url={location.origin + location.pathname + '#/post/' + sharePost.id + '?shared=1'} />
           <small className="qr-note">Scan to open this frame</small></div></div>
         <div className="sheet-actions">
-          <button className="btn ghost" onClick={async()=>{const url=location.origin+location.pathname+'#/post/'+sharePost.id+'?shared=1';
-            try{await navigator.clipboard.writeText(url);toast('Link copied.');}catch{toast(url);}}}>Copy link</button>
+          <button className="btn ghost" aria-live="polite" onClick={async()=>{const url=location.origin+location.pathname+'#/post/'+sharePost.id+'?shared=1';
+            try{await navigator.clipboard.writeText(url);setShareCopied(true);setTimeout(()=>setShareCopied(false),2400);}catch{setShareCopied(false);}}}>{shareCopied ? 'Copied' : 'Copy link'}</button>
           <button className="btn mint" onClick={async()=>{const url=location.origin+location.pathname+'#/post/'+sharePost.id+'?shared=1';
-            try{if(navigator.share)await navigator.share({title:'The Board — AutoHDR',text:sharePost.title,url});else{await navigator.clipboard.writeText(url);toast('Link copied.');}}catch{}}}>Share…</button>
+            try{if(navigator.share)await navigator.share({title:'The Board — AutoHDR',text:sharePost.title,url});else{await navigator.clipboard.writeText(url);setShareCopied(true);setTimeout(()=>setShareCopied(false),2400);}}catch{}}}>Share…</button>
         </div></Sheet>}
       {celebrate > 0 && <div className="celebrate" key={celebrate} aria-hidden="true">
         <span /><span /><span /><strong>On the board · 4th in Austin · Twilight</strong></div>}
-      {activity && <div className="activity" role="status"><span className="live-dot" /> {activity}
-        <button onClick={() => setActivity('')} aria-label="Dismiss"><X size={14} /></button></div>}
-      {toastMsg && <div className="toast" role="status"><Check size={16} /> {toastMsg}</div>}
     </div>
   );
 }
