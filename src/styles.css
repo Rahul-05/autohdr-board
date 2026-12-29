@@ -477,3 +477,8 @@ padding:13px 19px;border-radius:99px;font-weight:700;display:flex;gap:9px;align-
  .filter-bar{gap:8px}.home-sections{gap:44px;margin-top:52px}
 }
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}.celebrate{display:none}}
+
+/* motion tokens (studio pass): one hero motion per screen, exits faster than enters */
+:root{--dur-micro:140ms;--dur-ui:240ms;--dur-enter:480ms;--dur-exit:200ms;--dur-hero:1100ms}
+.sheet{animation-duration:var(--dur-enter)}
+.activity{animation-duration:320ms}

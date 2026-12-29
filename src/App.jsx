@@ -762,12 +762,14 @@ function HouseParticles() {
     if (reduced() || !ref.current) { if (ref.current) ref.current.style.display = 'none'; return; }
     const els = ref.current.querySelectorAll('span');
     const tl = gsap.timeline({onComplete: () => { if (ref.current) ref.current.style.display = 'none'; }});
+    const skip = () => tl.progress(1);
+    addEventListener('pointerdown', skip, {once: true});
     tl.fromTo(els,
       {left: i => points[i].sx + '%', top: i => points[i].sy + '%', opacity: 0, scale: .4},
       {left: i => points[i].x + '%', top: i => points[i].y + '%', opacity: 1, scale: 1,
-       duration: 1.05, ease: 'power3.inOut', stagger: {each: .006, from: 'random'}})
+       duration: .85, ease: 'power3.inOut', stagger: {each: .006, from: 'random'}})
       .to(els, {opacity: 0, scale: 1.6, duration: .45, ease: 'power2.out', stagger: {each: .004, from: 'center'}}, '+=0.18');
-    return () => tl.kill();
+    return () => { tl.kill(); removeEventListener('pointerdown', skip); };
   }, [points]);
   return <div ref={ref} className="house-particles" aria-hidden="true">
     {points.map((pt, i) => <span key={i}>{pt.glyph}</span>)}</div>;
@@ -785,11 +787,11 @@ function Hero({posts}) {
   useEffect(() => {
     if (reduced() || !root.current) return;
     const ctx = gsap.context(() => {
-      gsap.from('.hero h1 .line-inner', {yPercent: 115, duration: .95, ease: 'power4.out', stagger: .12, delay: .55});
+      gsap.from('.hero h1 .line-inner', {yPercent: 115, duration: .72, ease: 'power4.out', stagger: .09, delay: .4});
       gsap.from('.hero-kicker, .hero-sub', {y: 18, opacity: 0, duration: .7, ease: 'power3.out', stagger: .1, delay: .75});
-      gsap.from('.hero-upload', {y: 26, opacity: 0, scale: .96, duration: .8, ease: 'back.out(1.7)', delay: 1.0});
+      gsap.from('.hero-upload', {y: 16, opacity: 0, duration: .55, ease: 'power3.out', delay: .8});
       gsap.from('.trust-row span', {y: 14, opacity: 0, duration: .55, ease: 'power3.out', stagger: .09, delay: 1.15});
-      gsap.from('.hero-frame', {clipPath: 'inset(6% 6% 6% 6% round 24px)', opacity: .35, duration: 1.25, ease: 'power3.inOut', delay: .35});
+      gsap.from('.hero-frame', {clipPath: 'inset(4% 4% 4% 4% round 24px)', opacity: .5, duration: .9, ease: 'power3.inOut', delay: .25});
     }, root);
     return () => ctx.revert();
   }, []);
@@ -988,16 +990,14 @@ export default function App() {
   useEffect(() => { // choreographed page enter, no ghost double-render
     if (reduced()) return;
     const ctx = gsap.context(() => {
-      gsap.fromTo('#main .page', {opacity: 0, y: 16}, {opacity: 1, y: 0, duration: .5, ease: 'power3.out', clearProps: 'transform'});
-      // scroll reveals + frame parallax
-      gsap.utils.toArray('.frame-card, .tool-card, .featured-card, .how-step, .tier, .shoot-card, .rail-box').forEach(el => {
-        gsap.from(el, {y: 34, opacity: 0, duration: .75, ease: 'power3.out',
-          scrollTrigger: {trigger: el, start: 'top 92%', once: true}});
+      gsap.fromTo('#main .page', {opacity: 0, y: 10}, {opacity: 1, y: 0, duration: .32, ease: 'power3.out', clearProps: 'transform'});
+      // hierarchy reveals only: section heads + featured row. Feed/tool cards do NOT fade-up (amateur tell).
+      gsap.utils.toArray('.featured-head, .calc-head, .section-h, .board-head').forEach(el => {
+        gsap.from(el, {y: 18, opacity: 0, duration: .55, ease: 'power3.out',
+          scrollTrigger: {trigger: el, start: 'top 90%', once: true}});
       });
-      gsap.utils.toArray('.frame-seam .sharp, .hero-seam .sharp, .post-seam .sharp').forEach(img => {
-        gsap.fromTo(img, {scale: 1.09, yPercent: -2.2}, {scale: 1.09, yPercent: 2.2, ease: 'none',
-          scrollTrigger: {trigger: img.closest('.seam'), start: 'top bottom', end: 'bottom top', scrub: .6}});
-      });
+      gsap.from('.featured-card', {y: 22, opacity: 0, duration: .6, ease: 'power3.out', stagger: .07,
+        scrollTrigger: {trigger: '.featured-grid', start: 'top 88%', once: true}});
       gsap.from('.page-head h1, .board-head h1', {y: 26, opacity: 0, duration: .8, ease: 'power4.out'});
     });
     return () => ctx.revert();
@@ -1008,8 +1008,8 @@ export default function App() {
     document.querySelectorAll('.magnetic').forEach(el => {
       const xTo = gsap.quickTo(el, 'x', {duration: .35, ease: 'power3'}), yTo = gsap.quickTo(el, 'y', {duration: .35, ease: 'power3'});
       const move = e => { const r = el.getBoundingClientRect();
-        xTo((e.clientX - r.left - r.width / 2) * .22); yTo((e.clientY - r.top - r.height / 2) * .34); };
-      const leave = () => gsap.to(el, {x: 0, y: 0, duration: .7, ease: 'elastic.out(1,.45)'});
+        xTo((e.clientX - r.left - r.width / 2) * .14); yTo((e.clientY - r.top - r.height / 2) * .2); };
+      const leave = () => gsap.to(el, {x: 0, y: 0, duration: .45, ease: 'power3.out'});
       el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
       cleanups.push(() => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
     });
@@ -1017,8 +1017,8 @@ export default function App() {
       const move = e => { const r = el.getBoundingClientRect();
         const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
         el.style.setProperty('--mx', px * 100 + '%'); el.style.setProperty('--my', py * 100 + '%');
-        gsap.to(el, {rotateY: (px - .5) * 5, rotateX: (.5 - py) * 5, transformPerspective: 800, duration: .4, ease: 'power2.out'}); };
-      const leave = () => gsap.to(el, {rotateX: 0, rotateY: 0, duration: .7, ease: 'elastic.out(1,.5)'});
+        gsap.to(el, {y: -3, duration: .35, ease: 'power2.out'}); };
+      const leave = () => gsap.to(el, {y: 0, duration: .3, ease: 'power2.out'});
       el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
       cleanups.push(() => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
     });
