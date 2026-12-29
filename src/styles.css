@@ -1295,3 +1295,43 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
  .standings{padding:14px}
  .faq-item button{min-height:52px;padding:13px 2px}
 }
+
+/* ===== v3.7: one-row actions, simple filters, house-focal crops ===== */
+/* Action row: Recreate flex + heart count + Save/Open/Share, ONE row at 360.
+   Math at 360: container 328 = gaps 4x6=24 + icons 3x42=126 + heart ~70 + Recreate ~108. */
+.frame-actions{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 44px 44px;gap:7px;
+ flex-wrap:nowrap;align-items:stretch;padding-top:12px}
+.frame-actions .act{height:48px;min-height:48px;padding:0 13px;font-size:14.5px;border-radius:99px;
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:visible}
+.frame-actions .act.primary{flex:none;width:auto;min-width:0;padding:0 14px}
+.frame-actions .act:not(.primary):not(.icon-act){flex:none;padding:0 12px}
+.frame-actions .icon-act{flex:none;width:44px;min-width:44px;padding:0}
+.frame-actions .act-word{display:none}
+@media(max-width:720px){
+ .frame-actions{grid-template-columns:minmax(0,1fr) auto 42px 42px 42px;gap:6px}
+ .frame-actions .icon-act{width:42px;min-width:42px}
+ .frame-actions .act{height:48px;min-height:48px}
+}
+/* Filters: few plain chips + one Filter button, no wall */
+.filter-simple{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 16px}
+.filter-simple .chip{min-height:42px;padding:0 15px;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.filter-simple .filter-chip{color:var(--ink);border-color:var(--mint-40)}
+.filter-simple .sort-count{color:var(--faint);font-size:13px;font-weight:650;margin-left:2px}
+.filter-simple .active-pill{min-height:38px}
+/* Crops: house/room focal, foreground cut. Wider frame + raised focal point
+   keeps roofs/windows, drops gravel/driveway bottom third (gold sculpture
+   in post-02 source is pushed to the edge and cropped down). */
+.frame-seam{aspect-ratio:16/11.5}
+.frame-seam .seam-img img,.film-frame .photo img{object-position:58% 26%}
+.post-seam{aspect-ratio:16/12}
+.post-seam .seam-img img{object-position:55% 28%}
+@media(max-width:720px){
+ .frame-seam{aspect-ratio:4/3.05;border-radius:18px}
+ .post-seam{aspect-ratio:4/3.3}
+ .hero-seam{aspect-ratio:4/3.2}
+ .hero-seam .seam-img img{object-position:55% 30%}
+ .glass-pill{font-size:12px;padding:6px 10px;white-space:nowrap}
+ .frame-top{gap:8px}
+}
+/* Lock ring / pulse always end invisible + unmount (780ms in JS) */
+.lock-ring,.bloom-pulse{animation-fill-mode:forwards;opacity:0}

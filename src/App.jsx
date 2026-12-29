@@ -173,11 +173,11 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     const d = drag.current; drag.current = null; if (!d) return;
     clearTimeout(d.hold); setPeek(false); setActive(false);
     if (d.moved) {
-      // Rateable seams rest at the verdict; showcase seams spring back to centre.
-      let target = rateable ? Math.max(2, Math.min(98, targetRef.current)) : initial;
-      if (Math.abs(target - 50) < 1.6) target = 50; // subtle centre snap
-      animateTo(posRef.current, target, 380, 'power3.out');
-      if (rate && rateable && onRate) { navigator.vibrate?.(6); setLocked(k => k + 1); setTimeout(() => setLocked(0), 780); onRate(target); }
+      // Release is the verdict; the seam then springs back to rest at centre.
+      let released = Math.max(2, Math.min(98, targetRef.current));
+      if (Math.abs(released - 50) < 1.6) released = 50;
+      animateTo(posRef.current, initial, 460, 'power3.out');
+      if (rate && rateable && onRate) { navigator.vibrate?.(6); setLocked(k => k + 1); setTimeout(() => setLocked(0), 780); onRate(released); }
     }
   };
   const key = e => {
@@ -268,7 +268,7 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
             </div>
           </div>
         : <Seam before={post.before} after={post.after} title={post.title} rateable eager={eager}
-            initial={revealed ? rated : 50} onRate={p => onRate(post.id, Math.round(p))} className="frame-seam">
+            initial={50} onRate={p => onRate(post.id, Math.round(p))} className="frame-seam">
             <div className="frame-top">
               <span className="glass-pill"><Crown size={13} /> {post.arena}</span>
               <span className="glass-pill dim">{post.hoursAgo < 24 ? post.hoursAgo + 'h' : Math.round(post.hoursAgo / 24) + 'd'} on the board</span>
@@ -294,7 +294,6 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
         <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect} aria-label="Respect this frame" title="Respect">
           <Heart size={16} fill={respect ? 'currentColor' : 'none'} /> <span className="act-word">Respect</span> <Count value={post.respect + (respect ? 1 : 0)} />
         </button>
-        <button className="act icon-act" onClick={e => { if (post.film) { go('/post/' + post.id); return; } const seam = e.currentTarget.closest('.frame-card')?.querySelector('.seam'); seam?.scrollIntoView({block:'center',behavior:'smooth'}); seam?.focus({preventScroll:true}); }} aria-label="Rate by dragging the seam" title="Rate"><Star size={16} /> <span className="act-word">Rate</span></button>
         <button className={'act icon-act' + (saved ? ' on-save' : '')} onClick={() => onSave && onSave(post.id)} aria-pressed={!!saved} aria-label={saved ? 'Saved' : 'Save frame'} title={saved ? 'Saved' : 'Save'}><Bookmark size={16} fill={saved ? 'currentColor' : 'none'} /> <span className="act-word">Save</span></button>
         <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame" title="Open"><Images size={16} /> <span className="act-word">Open</span></button>
         <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame" title="Share"><Share2 size={16} /> <span className="act-word">Share</span></button>
@@ -367,7 +366,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
   }, [list]);
   const flipSet = fn => v => { feedFlip.current = Flip.getState('.frame-card'); fn(v); };
   const [sheet, setSheet] = useState(false);
-  const resetFilters = () => { setSort('board'); setMinScore(0); setWindowH(0); setQ(''); };
+  const resetFilters = () => { setSort('board'); setMinScore(0); setWindowH(0); setQ(''); setArena('All boards'); setRoom('All rooms'); };
   const activePills = [
     ...(sort !== 'board' ? [[{top: 'Top rated', new: 'Freshest', recreated: 'Most recreated'}[sort], () => setSort('board')]] : []),
     ...(minScore ? [[minScore.toFixed(2) + '+', () => setMinScore(0)]] : []),
@@ -397,19 +396,13 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
         <div className="filter-note">Showing frames made with <strong>{toolById(toolFilter).title}</strong>
           <button onClick={() => go('/')} aria-label="Clear tool filter"><X size={15} /></button></div>
       )}
-      <div className="chip-row" role="tablist" aria-label="Boards">
-        {arenas.slice(0, 9).map(a => (
-          <button key={a} role="tab" aria-selected={arena === a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => flipSet(setArena)(a)}>{a}</button>
+      <div className="filter-simple" aria-label="Filter frames">
+        {[['All rooms','All'],['Twilight','Twilight'],['Interiors','Interiors'],['Exteriors','Exteriors'],['Kitchens','Kitchens']].map(([value,label]) => (
+          <button key={value} aria-pressed={room === value} className={'chip' + (room === value ? ' on' : '')}
+            onClick={() => flipSet(setRoom)(value)}>{label}</button>
         ))}
-      </div>
-      <div className="chip-row rooms" aria-label="Rooms and property types">
-        {['All rooms', ...new Set(posts.map(p => p.category))].map(r => (
-          <button key={r} className={'chip small' + (room === r ? ' on' : '')} onClick={() => flipSet(setRoom)(r)}>{r}</button>
-        ))}
-      </div>
-      <div className="filter-bar">
-        <button className="btn ghost filter-btn" onClick={() => setSheet(true)} aria-haspopup="dialog">
-          <SlidersHorizontal size={16} /> Filter{activeCount ? ` · ${activeCount}` : ''}
+        <button className="chip filter-chip" onClick={() => setSheet(true)} aria-haspopup="dialog">
+          <SlidersHorizontal size={15} /> Filter{activeCount ? ` · ${activeCount}` : ''}
         </button>
         <span className="sort-count tnum">{list.length} frame{list.length === 1 ? '' : 's'}</span>
         {activePills.map(([label, clear]) => (
@@ -422,6 +415,12 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
               <button onClick={() => setSheet(false)} aria-label="Close filters"><X size={20} /></button></div>
             <label className="search slim"><Search size={16} />
               <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search city, photographer, tool…" aria-label="Search feed" /></label>
+            <h3>Board</h3>
+            <div className="chip-row tight">{arenas.map(a => (
+              <button key={a} className={'chip small' + (arena === a ? ' on' : '')} onClick={() => flipSet(setArena)(a)}>{a}</button>))}</div>
+            <h3>Kind</h3>
+            <div className="chip-row tight">{['All rooms', ...new Set(posts.map(p => p.category))].map(r => (
+              <button key={r} className={'chip small' + (room === r ? ' on' : '')} onClick={() => flipSet(setRoom)(r)}>{r === 'All rooms' ? 'All kinds' : r}</button>))}</div>
             <h3>Sort by</h3>
             <div className="chip-row tight">{[['board','Board order'],['top','Top rated'],['new','Freshest'],['recreated','Most recreated']].map(([k,label]) => (
               <button key={k} className={'chip small' + (sort === k ? ' on' : '')} onClick={() => flipSet(setSort)(k)}>{label}</button>))}</div>
@@ -725,7 +724,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
           {mode === 'film' && post.film && <div className="film-frame post-film">
             <AutoVideo src={videoSrcFor(tool)} poster={post.after} title={post.title + ' film'} progress controls /></div>}
           {mode === 'seam' && <Seam before={post.before} after={post.after} title={post.title} rateable className="post-seam" eager
-            initial={rated[post.id] ?? 50} onRate={p => onRate(post.id, Math.round(p))} />}
+            initial={50} onRate={p => onRate(post.id, Math.round(p))} />}
           {mode === 'side' && <div className="side-compare">
             <figure><Photo img={post.before} alt="Raw frame"/><figcaption>RAW</figcaption></figure>
             <figure><Photo img={post.after} alt="Edited frame"/><figcaption>EDITED</figcaption></figure></div>}
