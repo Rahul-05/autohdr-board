@@ -1,6 +1,10 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Camera, Check, ChevronRight, Clock3, Crown, Flame, Heart, Home, Images, Layers, Play, Plus, Repeat2, Search, Share2, SlidersHorizontal, Sparkles, Timer, Trophy, Upload, Wand2, X} from 'lucide-react';
 import data from './data.json';
+import gsap from 'gsap';
+import {ScrollTrigger} from 'gsap/ScrollTrigger';
+import {Flip} from 'gsap/Flip';
+gsap.registerPlugin(ScrollTrigger, Flip);
 
 const TOOLS = data.tools, POSTS0 = data.posts;
 const toolById = id => TOOLS.find(t => t.id === id) || TOOLS[0];
@@ -51,14 +55,15 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
   const [peek, setPeek] = useState(false);
   const [active, setActive] = useState(false);
   const [sweeping, setSweeping] = useState(false);
-  const box = useRef(null), drag = useRef(null), swept = useRef(false), raf = useRef(0);
+  const box = useRef(null), drag = useRef(null), swept = useRef(false), raf = useRef(0), touched = useRef(false); const [locked, setLocked] = useState(0);
   const posRef = useRef(initial); posRef.current = pos;
 
+  const tween = useRef(null);
   const animateTo = useCallback((from, to, dur, ease, done) => {
-    cancelAnimationFrame(raf.current); const t0 = performance.now();
-    const step = t => { const k = Math.min(1, (t - t0) / dur); setPos(from + (to - from) * ease(k));
-      if (k < 1) raf.current = requestAnimationFrame(step); else done && done(); };
-    raf.current = requestAnimationFrame(step);
+    tween.current?.kill();
+    const o = {v: from};
+    tween.current = gsap.to(o, {v: to, duration: dur / 1000, ease,
+      onUpdate: () => setPos(o.v), onComplete: () => done && done()});
   }, []);
 
   useEffect(() => {
@@ -66,16 +71,24 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     const io = new IntersectionObserver(es => {
       if (es[0].isIntersecting && !swept.current) {
         swept.current = true; setSweeping(true);
-        const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-        animateTo(12, 88, 1100, ease, () => animateTo(88, initial, 460, k => 1 - Math.pow(1 - k, 3), () => setSweeping(false)));
+        animateTo(12, 88, 1100, 'power3.inOut', () =>
+          animateTo(88, initial, 620, 'elastic.out(1, .72)', () => {
+            setSweeping(false);
+            // idle auto-demo: one gentle nudge if untouched
+            setTimeout(() => { if (!drag.current && !touched.current && !reduced())
+              animateTo(initial, Math.min(64, initial + 14), 520, 'sine.inOut', () =>
+                animateTo(Math.min(64, initial + 14), initial, 520, 'sine.inOut')); }, 6000);
+          }));
       }
     }, {threshold: .45});
-    io.observe(el); return () => { io.disconnect(); cancelAnimationFrame(raf.current); };
+    io.observe(el); return () => { io.disconnect(); tween.current?.kill(); };
   }, [animateTo, initial]);
 
-  const pct = e => { const r = box.current.getBoundingClientRect(); return Math.max(2, Math.min(98, (e.clientX - r.left) / r.width * 100)); };
+  const pct = e => { const r = box.current.getBoundingClientRect(); const raw = (e.clientX - r.left) / r.width * 100;
+    // elastic ends: compress beyond 2/98 instead of hard-clamping
+    return raw < 2 ? 2 + (raw - 2) * .28 : raw > 98 ? 98 + (raw - 98) * .28 : raw; };
   const down = e => {
-    cancelAnimationFrame(raf.current); setSweeping(false);
+    touched.current = true; tween.current?.kill(); setSweeping(false);
     drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId};
     drag.current.hold = setTimeout(() => { if (drag.current && !drag.current.moved) setPeek(true); }, 190);
   };
@@ -91,7 +104,11 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
   const up = () => {
     const d = drag.current; drag.current = null; if (!d) return;
     clearTimeout(d.hold); setPeek(false); setActive(false);
-    if (d.moved && rateable && onRate) { navigator.vibrate?.(8); onRate(posRef.current); }
+    if (d.moved) {
+      const target = Math.max(2, Math.min(98, posRef.current));
+      animateTo(posRef.current, target, 420, 'elastic.out(1, .68)');
+      if (rateable && onRate) { navigator.vibrate?.(8); setLocked(k => k + 1); onRate(target); }
+    }
   };
   const key = e => {
     const step = e.shiftKey ? 10 : 2; let p = pos;
@@ -111,9 +128,9 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
       <div className="seam-raw" style={{clipPath: `inset(0 ${100 - shown}% 0 0)`}}>
         <Photo img={before || after} alt="" className={'seam-img' + (before ? '' : ' raw-look')} eager={eager} />
       </div>
-      <div className="seam-band" style={{left: shown + '%'}} aria-hidden="true"><span>0101010101</span></div>
       <div className="seam-line" style={{left: shown + '%'}} aria-hidden="true">
         <div className="seam-handle"><ChevronRight size={15} className="flip" /><ChevronRight size={15} /></div>
+        {locked > 0 && <span key={locked} className="lock-ring" />}
       </div>
       <span className="seam-tag left" style={{opacity: shown > 16 ? 1 : 0}}>RAW</span>
       <span className="seam-tag right" style={{opacity: shown < 84 ? 1 : 0}}>EDITED</span>
@@ -229,13 +246,33 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query}) {
     return l;
   }, [posts, arena, sort, toolFilter, q, minScore, windowH]);
   const cd = useCountdown();
+  const feedFlip = useRef(null);
+  useEffect(() => {
+    if (feedFlip.current && !reduced()) {
+      Flip.from(feedFlip.current, {duration: .55, ease: 'power3.inOut', stagger: .025, absolute: true, scale: true,
+        onEnter: els => gsap.fromTo(els, {opacity: 0, y: 24}, {opacity: 1, y: 0, duration: .45, stagger: .04}),
+        onLeave: els => gsap.to(els, {opacity: 0, scale: .97, duration: .25})});
+      feedFlip.current = null;
+    }
+  }, [list]);
+  const flipSet = fn => v => { feedFlip.current = Flip.getState('.frame-card'); fn(v); };
+  const [sheet, setSheet] = useState(false);
+  const resetFilters = () => { setSort('board'); setMinScore(0); setWindowH(0); setQ(''); };
+  const activePills = [
+    ...(sort !== 'board' ? [[{top: 'Top rated', new: 'Freshest', recreated: 'Most recreated'}[sort], () => setSort('board')]] : []),
+    ...(minScore ? [[minScore.toFixed(2) + '+', () => setMinScore(0)]] : []),
+    ...(windowH ? [[{24: 'Today', 168: 'This week', 720: 'This month'}[windowH], () => setWindowH(0)]] : []),
+    ...(q ? [[`“${q}”`, () => setQ('')]] : [])
+  ];
+  const activeCount = activePills.length;
   return (
     <main className="page board-page">
       <Hero posts={posts} />
+      <Ticker posts={posts} />
       <header className="board-head">
         <div>
           <h1>Hold the board.</h1>
-          <p>Real frames, judged blind. Drag the seam from raw to edit — where you release is your verdict.</p>
+          <p>Drag the seam. Where you release is your verdict.</p>
         </div>
         <div className="settle-chip"><span className="live-dot" /> Settles 7 PM · <strong className="tnum">{cd}</strong></div>
       </header>
@@ -245,27 +282,40 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query}) {
       )}
       <div className="chip-row" role="tablist" aria-label="Boards">
         {arenas.slice(0, 9).map(a => (
-          <button key={a} role="tab" aria-selected={arena === a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => setArena(a)}>{a}</button>
+          <button key={a} role="tab" aria-selected={arena === a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => flipSet(setArena)(a)}>{a}</button>
         ))}
       </div>
-      <div className="sort-row">
-        <SlidersHorizontal size={15} />
-        {[['board', 'Board order'], ['top', 'Top rated'], ['new', 'Freshest'], ['recreated', 'Most recreated']].map(([k, label]) => (
-          <button key={k} className={'sort' + (sort === k ? ' on' : '')} onClick={() => setSort(k)}>{label}</button>
-        ))}
-        <span className="sort-count tnum">{list.length} frames</span>
+      <div className="filter-bar">
+        <button className="btn ghost filter-btn" onClick={() => setSheet(true)} aria-haspopup="dialog">
+          <SlidersHorizontal size={16} /> Filter{activeCount ? ` · ${activeCount}` : ''}
+        </button>
+        <span className="sort-count tnum">{list.length} frame{list.length === 1 ? '' : 's'}</span>
+        {activePills.map(([label, clear]) => (
+          <button key={label} className="active-pill" onClick={clear}>{label} <X size={13} /></button>))}
       </div>
-      <div className="feed-filters">
-        <label className="search slim"><Search size={16} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search frames, photographers, cities, tools…" aria-label="Search feed" /></label>
-        <div className="chip-row tight" aria-label="Rating filter">
-          {[[0,'Any rating'],[4.7,'4.70+'],[4.8,'4.80+'],[4.9,'4.90+']].map(([v,l]) => (
-            <button key={l} className={'chip small' + (minScore===v?' on':'')} onClick={() => setMinScore(v)}>{l}</button>))}
+      {sheet && (
+        <div className="sheet-backdrop" onClick={() => setSheet(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-label="Filter frames" onClick={e => e.stopPropagation()}>
+            <div className="sheet-head"><h2>Filter</h2>
+              <button onClick={() => setSheet(false)} aria-label="Close filters"><X size={20} /></button></div>
+            <label className="search slim"><Search size={16} />
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search city, photographer, tool…" aria-label="Search feed" /></label>
+            <h3>Sort by</h3>
+            <div className="chip-row tight">{[['board','Board order'],['top','Top rated'],['new','Freshest'],['recreated','Most recreated']].map(([k,label]) => (
+              <button key={k} className={'chip small' + (sort === k ? ' on' : '')} onClick={() => flipSet(setSort)(k)}>{label}</button>))}</div>
+            <h3>Rating</h3>
+            <div className="chip-row tight">{[[0,'Any'],[4.7,'4.70+'],[4.8,'4.80+'],[4.9,'4.90+']].map(([v,l]) => (
+              <button key={l} className={'chip small' + (minScore === v ? ' on' : '')} onClick={() => setMinScore(v)}>{l}</button>))}</div>
+            <h3>Posted</h3>
+            <div className="chip-row tight">{[[0,'Any time'],[24,'Today'],[168,'This week'],[720,'This month']].map(([v,l]) => (
+              <button key={l} className={'chip small' + (windowH === v ? ' on' : '')} onClick={() => setWindowH(v)}>{l}</button>))}</div>
+            <div className="sheet-actions">
+              <button className="btn ghost" onClick={resetFilters}>Reset</button>
+              <button className="btn mint" onClick={() => setSheet(false)}>Show {list.length} frame{list.length === 1 ? '' : 's'}</button>
+            </div>
+          </div>
         </div>
-        <div className="chip-row tight" aria-label="Time filter">
-          {[[0,'All time'],[24,'Today'],[168,'This week'],[720,'This month']].map(([v,l]) => (
-            <button key={l} className={'chip small' + (windowH===v?' on':'')} onClick={() => setWindowH(v)}>{l}</button>))}
-        </div>
-      </div>
+      )}
       <div className="board-grid">
         <div className="feed">
           {list.map((p, i) => <PostCard key={p.id} post={p} eager={i === 0} rated={rated[p.id]} respect={respect[p.id]}
@@ -358,6 +408,13 @@ function slotsFor(tool) {
 
 function Processing({words, onDone}) {
   const [i, setI] = useState(0);
+  const readout = 'brackets ×3 · 16mm · f/8 · ISO 100 · windows found: 6 · verticals: 0.4°';
+  const [typed, setTyped] = useState('');
+  useEffect(() => {
+    if (reduced()) { setTyped(readout); return; }
+    let n = 0; const id = setInterval(() => { n += 2; setTyped(readout.slice(0, n)); if (n >= readout.length) clearInterval(id); }, 34);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     const id = setInterval(() => setI(v => v + 1), 920);
     const end = setTimeout(onDone, 920 * words.length + 350);
@@ -366,6 +423,7 @@ function Processing({words, onDone}) {
   return (
     <div className="processing" role="status" aria-live="polite">
       <div className="proc-seam" />
+      <p className="proc-readout" aria-hidden="true">{typed}<span className="proc-caret" /></p>
       <p key={i} className="proc-word">{words[Math.min(i, words.length - 1)]}</p>
       <div className="proc-dots">{words.map((_, d) => <span key={d} className={d <= i ? 'on' : ''} />)}</div>
     </div>
@@ -471,7 +529,7 @@ function ToolPage({tool, posts, onPublish, toast, fromPost}) {
             <h2>Drop your shot here</h2>
             <p>{slots.length > 1 ? `Start with slot 1: ${slots[0].label.toLowerCase()}.` : 'One frame. See it finished before you pay.'}</p>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} aria-label="Upload a photo" />
-            <button className="btn mint big" onClick={() => fileRef.current?.click()}>Choose a photo</button>
+            <button className="btn mint big magnetic" onClick={() => fileRef.current?.click()}>Choose a photo</button>
             <button className="btn ghost" onClick={sample}>No file handy? Use a sample shot</button>
             <small>Concept preview — your file never leaves this tab.</small>
           </div>
@@ -536,7 +594,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare}) {
             <div><dt>Respect</dt><dd className="tnum">{post.respect + (respect[post.id] ? 1 : 0)}</dd></div>
             <div><dt>On board</dt><dd>{post.hoursAgo < 24 ? post.hoursAgo + ' hours' : Math.round(post.hoursAgo / 24) + ' days'}</dd></div>
           </dl>
-          <button className="btn mint big wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
+          <button className="btn mint big wide magnetic" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
             <Repeat2 size={18} /> Recreate this look with {tool.title}
           </button>
           <div className="post-btns">
@@ -578,7 +636,15 @@ function BoardsPage({posts}) {
       .sort((a, b) => b.live - a.live);
     return sorted.map((p, i) => ({...p, delta: tick === 0 || prevRank.current[p.id] == null ? 0 : prevRank.current[p.id] - i}));
   }, [posts, arena, tick]);
-  useEffect(() => { rows.forEach((p, i) => { prevRank.current[p.id] = i; }); }, [rows]);
+  const flipState = useRef(null);
+  useEffect(() => {
+    rows.forEach((p, i) => { prevRank.current[p.id] = i; });
+    if (flipState.current && !reduced()) {
+      Flip.from(flipState.current, {duration: .65, ease: 'power3.inOut', stagger: .03, absolute: true, nested: true});
+      flipState.current = null;
+    }
+  }, [rows]);
+  const doTick = () => { flipState.current = Flip.getState('.stand-row:not(.you)'); setTick(t => t + 1); };
   const youAt = 2;
   return (
     <main className="page">
@@ -587,12 +653,12 @@ function BoardsPage({posts}) {
         <p>One global board only motivates the top 1%. Here every city and category has a holder — and a holder can be taken tonight.</p>
       </header>
       <div className="chip-row">{arenas.map(a => (
-        <button key={a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => setArena(a)}>{a}</button>))}</div>
+        <button key={a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => flipSet(setArena)(a)}>{a}</button>))}</div>
       <div className="boards-grid">
         <section className="standings" aria-label={arena + ' standings'}>
           <div className="stand-head">
             <div><h2>{arena}</h2><p>Settles 7:00 PM · <span className="tnum">{cd}</span> left · scores decay hourly</p></div>
-            <button className="btn ghost" onClick={() => setTick(t => t + 1)}><Flame size={15} /> {tick ? `Judging tick ${tick} — tick again` : 'Simulate a judging tick'}</button>
+            <button className="btn ghost" onClick={doTick}><Flame size={15} /> {tick ? `Judging tick ${tick} — tick again` : 'Simulate a judging tick'}</button>
           </div>
           {rows.map((p, i) => (
             <React.Fragment key={p.id}>
@@ -602,7 +668,7 @@ function BoardsPage({posts}) {
                   <span className="rail-row-text"><strong>You</strong><small>Two frames above you. Both beatable tonight.</small></span>
                   <span className="delta">▲ chasing</span><strong className="tnum">4.71</strong>
                 </div>)}
-              <button className={'stand-row' + (i === 0 ? ' holder' : '')} key={p.id + '-' + tick} style={{animationDelay: (i * 45) + 'ms'}} onClick={() => go('/post/' + p.id)}>
+              <button className={'stand-row' + (i === 0 ? ' holder' : '')} data-flip-id={p.id} style={{animationDelay: (i * 45) + 'ms'}} onClick={() => go('/post/' + p.id)}>
                 <span className="rank tnum">{i === 0 ? <Crown size={18} /> : i + 1 + (i >= youAt ? 1 : 0)}</span>
                 <span className="mini-thumb"><Photo img={p.after} alt="" /></span>
                 <span className="rail-row-text"><strong>{p.photographer}</strong>
@@ -679,24 +745,73 @@ function CreatePage({toast}) {
 
 
 /* ---------- Hero + home sections ---------- */
+function HouseParticles() {
+  const ref = useRef(null);
+  const points = useMemo(() => {
+    const seg = (x1, y1, x2, y2, n) => Array.from({length: n}, (_, i) => [x1 + (x2 - x1) * i / (n - 1), y1 + (y2 - y1) * i / (n - 1)]);
+    return [
+      ...seg(14, 46, 50, 16, 15), ...seg(50, 16, 86, 46, 15), // roof
+      ...seg(22, 46, 22, 82, 11), ...seg(78, 46, 78, 82, 11), // walls
+      ...seg(22, 82, 78, 82, 15), // floor
+      ...seg(45, 82, 45, 60, 7), ...seg(55, 82, 55, 60, 7), ...seg(45, 60, 55, 60, 5), // door
+      ...seg(29, 56, 38, 56, 4), ...seg(29, 66, 38, 66, 4), ...seg(62, 56, 71, 56, 4), ...seg(62, 66, 71, 66, 4) // windows
+    ].map(([x, y], i) => ({x, y, glyph: i % 2 ? '1' : '0',
+      sx: (i * 37 % 100), sy: (i * 53 % 100)}));
+  }, []);
+  useEffect(() => {
+    if (reduced() || !ref.current) { if (ref.current) ref.current.style.display = 'none'; return; }
+    const els = ref.current.querySelectorAll('span');
+    const tl = gsap.timeline({onComplete: () => { if (ref.current) ref.current.style.display = 'none'; }});
+    tl.fromTo(els,
+      {left: i => points[i].sx + '%', top: i => points[i].sy + '%', opacity: 0, scale: .4},
+      {left: i => points[i].x + '%', top: i => points[i].y + '%', opacity: 1, scale: 1,
+       duration: 1.05, ease: 'power3.inOut', stagger: {each: .006, from: 'random'}})
+      .to(els, {opacity: 0, scale: 1.6, duration: .45, ease: 'power2.out', stagger: {each: .004, from: 'center'}}, '+=0.18');
+    return () => tl.kill();
+  }, [points]);
+  return <div ref={ref} className="house-particles" aria-hidden="true">
+    {points.map((pt, i) => <span key={i}>{pt.glyph}</span>)}</div>;
+}
+function Ticker({posts}) {
+  const items = posts.slice(0, 10).map(p => `${p.photographer} · ${p.arena} · ${p.score.toFixed(2)} · recreated ${p.recreated}×`);
+  const row = [...items, ...items];
+  return <div className="ticker" aria-hidden="true"><div className="ticker-track">
+    {row.map((t, i) => <span key={i}><span className="live-dot" />{t}</span>)}</div></div>;
+}
 function Hero({posts}) {
   const heroTool = toolById('model-twilight-golden');
   const p = {before: heroTool.before, after: heroTool.after, arena: 'Austin · Twilight'};
+  const root = useRef(null);
+  useEffect(() => {
+    if (reduced() || !root.current) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.hero h1 .line-inner', {yPercent: 115, duration: .95, ease: 'power4.out', stagger: .12, delay: .55});
+      gsap.from('.hero-kicker, .hero-sub', {y: 18, opacity: 0, duration: .7, ease: 'power3.out', stagger: .1, delay: .75});
+      gsap.from('.hero-upload', {y: 26, opacity: 0, scale: .96, duration: .8, ease: 'back.out(1.7)', delay: 1.0});
+      gsap.from('.trust-row span', {y: 14, opacity: 0, duration: .55, ease: 'power3.out', stagger: .09, delay: 1.15});
+      gsap.from('.hero-frame', {clipPath: 'inset(6% 6% 6% 6% round 24px)', opacity: .35, duration: 1.25, ease: 'power3.inOut', delay: .35});
+    }, root);
+    return () => ctx.revert();
+  }, []);
+  const glow = e => { const r = root.current.getBoundingClientRect();
+    root.current.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+    root.current.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%'); };
   return (
-    <section className="hero">
+    <section className="hero" ref={root} onPointerMove={glow}>
+      <HouseParticles />
       <div className="hero-copy">
         <p className="hero-kicker"><span className="live-dot" /> Live from photographers today</p>
-        <h1>Your bracketed photos in.<br />A finished listing out.</h1>
-        <p className="hero-sub">Drag the seam. That's the whole product: raw to edited, judged blind, recreated by the next photographer.</p>
+        <h1><span className="split-line"><span className="line-inner">Your bracketed photos in.</span></span><span className="split-line"><span className="line-inner">A finished listing out.</span></span></h1>
+        <p className="hero-sub">Drag the seam. Raw to edited, judged blind.</p>
         <div className="hero-upload" onClick={() => go('/create')} role="button" tabIndex={0}
           onKeyDown={e => e.key === 'Enter' && go('/create')} aria-label="Drop bracketed photos here">
           <Upload size={19} /><span>Drop bracketed photos here<small>JPG, PNG or RAW · first 5 free · no card</small></span>
-          <span className="btn mint">Start editing</span>
+          <span className="btn mint magnetic">Start editing</span>
         </div>
         <div className="trust-row">
-          <span><strong className="tnum">25%</strong> of US listings</span>
-          <span><strong className="tnum">7,000+</strong> photographers daily</span>
-          <span><strong className="tnum">15 min</strong> shoot to delivery</span>
+          <span><strong className="tnum"><Count value={25} />%</strong> of US listings</span>
+          <span><strong className="tnum"><Count value={7000} />+</strong> photographers daily</span>
+          <span><strong className="tnum"><Count value={15} /> min</strong> shoot to delivery</span>
         </div>
       </div>
       <div className="hero-frame">
@@ -706,49 +821,58 @@ function Hero({posts}) {
     </section>
   );
 }
-function HomeSections() {
+function PricingCalc() {
   const [photos, setPhotos] = useState(25);
   const price = photos >= 50 ? 1.50 : photos >= 10 ? 1.75 : 2.00;
+  const paid = Math.max(0, photos - 5);
+  const total = paid * price;
+  const tier = photos >= 50 ? 'Studio' : photos >= 10 ? 'Pro' : 'Starter';
+  return (
+    <div className="calc" id="pricing">
+      <div className="calc-head">
+        <h2>Pay per photo. First five free.</h2>
+        <div className="free-dots" aria-label="First five photos free">
+          {[0,1,2,3,4].map(i => <span key={i} className={i < Math.min(5, photos) ? 'on' : ''} />)}
+          <small>{photos <= 5 ? 'All free. No card.' : '5 free, then pay per photo.'}</small>
+        </div>
+      </div>
+      <div className="calc-main">
+        <div className="calc-count"><strong className="tnum"><Count value={photos} /></strong><span>photos</span></div>
+        <input className="calc-slider" type="range" min="1" max="100" value={photos}
+          onChange={e => setPhotos(+e.target.value)} aria-label="How many photos"
+          style={{'--fill': photos + '%'}} />
+        <div className="calc-scale"><span>1</span><span>10 · price drops</span><span>50 · drops again</span><span>100</span></div>
+      </div>
+      <div className="calc-out">
+        <div><small>Per photo · {tier}</small><strong className="tnum">$<Count value={price} decimals={2} /></strong></div>
+        <div><small>You pay</small><strong className="tnum mint">$<Count value={total} decimals={2} /></strong></div>
+        <button className="btn mint big magnetic" onClick={() => go('/create')}>Start with 5 free</button>
+      </div>
+      <div className="tier-pills">
+        {[['Starter','$2.00','1–9'],['Pro','$1.75','10–49'],['Studio','$1.50','50+']].map(([n,pr,r]) => (
+          <span key={n} className={'tier-pill' + (tier === n ? ' on' : '')}>{n} <strong className="tnum">{pr}</strong> · {r}</span>))}
+      </div>
+    </div>
+  );
+}
+function HomeSections() {
   const faqs = [
-    ['How does blind judging work?', 'Names and scores stay hidden until you drag the seam and release. Your verdict is the reveal.'],
-    ['What do I upload?', 'Brackets if you have them, one clear frame if you don’t. Every tool page shows the exact shots, in order, before you upload.'],
-    ['What does it cost?', 'Pay per delivered photo. First five are free, no card. No subscription, no minimum.'],
-    ['Can a newcomer actually win a board?', 'Yes. Boards are city by category, scores decay, and first frames get judged before the 7 PM settle.']
+    ['How does blind judging work?', 'Names and scores stay hidden until you drag the seam and release.'],
+    ['What do I upload?', 'Brackets if you have them, one clear frame if you don’t. Each tool shows the exact shots, in order.'],
+    ['Can a newcomer win?', 'Yes. Boards are city by category and scores decay nightly.']
   ];
-  const [open, setOpen] = useState(0);
+  const [open, setOpen] = useState(-1);
   return (
     <section className="home-sections">
       <FeaturedTools />
-      <div className="how">
-        <h2>Editing, handled end to end</h2>
-        <div className="how-grid">
-          {[['Upload brackets', 'Drop the shoot. Dark, middle, bright, same view.'],
-            ['We blend and correct', 'Windows pulled, verticals straight, color balanced.'],
-            ['You review', 'Drag every seam. Hold to check the raw.'],
-            ['Deliver and compete', 'Send the listing out, then put the frame on your board.']].map(([t, d], i) => (
-            <div key={t} className="how-step"><span className="tnum">{i + 1}</span><strong>{t}</strong><p>{d}</p></div>))}
-        </div>
+      <div className="how-strip" aria-label="How it works">
+        {['Upload brackets', 'We blend + correct', 'Drag the seam', 'Deliver, then compete'].map((t, i) => (
+          <span key={t}><strong className="tnum">{i + 1}</strong>{t}</span>))}
       </div>
-      <div className="pricing" id="pricing">
-        <div>
-          <h2>Pay per photo. No subscription.</h2>
-          <p>Every edit is billed by the delivered photo. Your first five are free.</p>
-          <label className="price-slider">How many photos? <strong className="tnum">{photos}</strong>
-            <input type="range" min="1" max="100" value={photos} onChange={e => setPhotos(+e.target.value)} aria-label="How many photos" />
-          </label>
-          <p className="price-big"><span className="tnum">${price.toFixed(2)}</span> each · <span className="tnum">${(photos * price).toFixed(2)}</span> total</p>
-        </div>
-        <div className="tiers">
-          {[['Starter', '$2.00', '1–9 photos'], ['Pro', '$1.75', '10–49 photos'], ['Studio', '$1.50', '50+ photos']].map(([n, pr, r]) => (
-            <div key={n} className={'tier' + (n === 'Pro' ? ' hot' : '')}>
-              <strong>{n}</strong><span className="tnum">{pr}</span><small>{r} · per photo</small>
-              {n === 'Pro' && <em>Most popular</em>}
-            </div>))}
-        </div>
-      </div>
+      <PricingCalc />
       <div className="train">
-        <div><h2>Train your own style</h2>
-          <p>Your portfolio becomes a model other photographers can recreate with. Every recreate credits you, on the board and in the tool.</p>
+        <div><h2>Your style, recreated by others.</h2>
+          <p>Train a model on your portfolio. Every recreate credits you.</p>
           <button className="btn mint" onClick={() => go('/styles')}>Browse creator styles <ArrowRight size={15} /></button></div>
         <div className="train-strip">
           {TOOLS.filter(t => t.kind === 'Photo Models' && t.creator !== 'AutoHDR').slice(0, 4).map(t => (
@@ -757,7 +881,6 @@ function HomeSections() {
         </div>
       </div>
       <div className="faq">
-        <h2>Questions, answered straight</h2>
         {faqs.map(([q, a], i) => (
           <div key={q} className={'faq-item' + (open === i ? ' open' : '')}>
             <button onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>{q}<ChevronRight size={17} /></button>
@@ -808,8 +931,8 @@ function ProfilePage({name, posts, rated, respect, onRate, onRespect, onShare}) 
 }
 function PricingPage() {
   return (<main className="page"><header className="page-head"><h1>First five are on us.</h1>
-    <p>Pay per delivered photo after that. No subscription, no minimum, no card to start.</p></header>
-    <HomeSections /></main>);
+    <p>No subscription. No minimum. No card to start.</p></header>
+    <PricingCalc /></main>);
 }
 
 /* ---------- Shell ---------- */
@@ -857,9 +980,71 @@ export default function App() {
       store.set('published', next.filter(p => p.id.startsWith('post-you-')).slice(0, 3));
       return next;
     });
-    navigator.vibrate?.([6, 40, 6]);
+    navigator.vibrate?.([6, 40, 6]); setCelebrate(k => k + 1); setTimeout(() => setCelebrate(0), 1600);
   }, []);
 
+  const [activity, setActivity] = useState('');
+  const [celebrate, setCelebrate] = useState(0);
+  useEffect(() => { // choreographed page enter, no ghost double-render
+    if (reduced()) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo('#main .page', {opacity: 0, y: 16}, {opacity: 1, y: 0, duration: .5, ease: 'power3.out', clearProps: 'transform'});
+      // scroll reveals + frame parallax
+      gsap.utils.toArray('.frame-card, .tool-card, .featured-card, .how-step, .tier, .shoot-card, .rail-box').forEach(el => {
+        gsap.from(el, {y: 34, opacity: 0, duration: .75, ease: 'power3.out',
+          scrollTrigger: {trigger: el, start: 'top 92%', once: true}});
+      });
+      gsap.utils.toArray('.frame-seam .sharp, .hero-seam .sharp, .post-seam .sharp').forEach(img => {
+        gsap.fromTo(img, {scale: 1.09, yPercent: -2.2}, {scale: 1.09, yPercent: 2.2, ease: 'none',
+          scrollTrigger: {trigger: img.closest('.seam'), start: 'top bottom', end: 'bottom top', scrub: .6}});
+      });
+      gsap.from('.page-head h1, .board-head h1', {y: 26, opacity: 0, duration: .8, ease: 'power4.out'});
+    });
+    return () => ctx.revert();
+  }, [route]);
+  useEffect(() => { // magnetic buttons + card tilt/glow (desktop pointers only)
+    if (reduced() || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+    const cleanups = [];
+    document.querySelectorAll('.magnetic').forEach(el => {
+      const xTo = gsap.quickTo(el, 'x', {duration: .35, ease: 'power3'}), yTo = gsap.quickTo(el, 'y', {duration: .35, ease: 'power3'});
+      const move = e => { const r = el.getBoundingClientRect();
+        xTo((e.clientX - r.left - r.width / 2) * .22); yTo((e.clientY - r.top - r.height / 2) * .34); };
+      const leave = () => gsap.to(el, {x: 0, y: 0, duration: .7, ease: 'elastic.out(1,.45)'});
+      el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
+      cleanups.push(() => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
+    });
+    document.querySelectorAll('.tool-card, .featured-card, .shoot-card').forEach(el => {
+      const move = e => { const r = el.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+        el.style.setProperty('--mx', px * 100 + '%'); el.style.setProperty('--my', py * 100 + '%');
+        gsap.to(el, {rotateY: (px - .5) * 5, rotateX: (.5 - py) * 5, transformPerspective: 800, duration: .4, ease: 'power2.out'}); };
+      const leave = () => gsap.to(el, {rotateX: 0, rotateY: 0, duration: .7, ease: 'elastic.out(1,.5)'});
+      el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
+      cleanups.push(() => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
+    });
+    return () => cleanups.forEach(f => f());
+  }, [route]);
+  useEffect(() => { // live activity moments
+    const msgs = ['Maya just took Austin · Twilight', 'A frame was recreated 12× in the last hour',
+      'Denver · Interiors settles at 7 PM', 'Newcomer slot: first frame gets judged first'];
+    let i = 0, show, hide;
+    const cycle = () => {
+      if (i >= msgs.length) return;
+      setActivity(msgs[i++]);
+      hide = setTimeout(() => setActivity(''), 4200);
+      show = setTimeout(cycle, 16000);
+    };
+    show = setTimeout(cycle, 9000);
+    return () => { clearTimeout(show); clearTimeout(hide); };
+  }, []);
+  useEffect(() => { // keyboard shortcuts 1-4
+    const f = e => {
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+      const map = {'1': '/', '2': '/tools', '3': '/boards', '4': '/create'};
+      if (map[e.key]) go(map[e.key]);
+    };
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f);
+  }, []);
   const [path, qs] = route.split('?');
   const query = new URLSearchParams(qs || '');
   const parts = path.split('/').filter(Boolean);
@@ -907,6 +1092,10 @@ export default function App() {
             <Icon size={21} /><span>{label}</span></button>
         ))}
       </nav>
+      {celebrate > 0 && <div className="celebrate" key={celebrate} aria-hidden="true">
+        <span /><span /><span /><strong>On the board</strong></div>}
+      {activity && <div className="activity" role="status"><span className="live-dot" /> {activity}
+        <button onClick={() => setActivity('')} aria-label="Dismiss"><X size={14} /></button></div>}
       {toastMsg && <div className="toast" role="status"><Check size={16} /> {toastMsg}</div>}
     </div>
   );
