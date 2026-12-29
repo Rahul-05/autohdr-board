@@ -41,8 +41,8 @@ const Photo = React.memo(function Photo({img, alt = '', className = '', eager = 
   if (!img) return <div className={'photo ' + className} style={{background: '#1a2f33', ...style}} aria-label={alt} />;
   return (
     <div className={'photo ' + className} style={{background: img.tone || '#1a2f33', ...style}}>
-      {img.ph && <img className="ph" src={img.ph} alt="" aria-hidden="true" style={{opacity: loaded ? 0 : 1}} />}
-      <img ref={ref} className="sharp" src={img.src} alt={alt} width={img.w} height={img.h}
+      {img.ph && <img className="ph" src={img.ph} alt="" aria-hidden="true" draggable={false} style={{opacity: loaded ? 0 : 1}} />}
+      <img ref={ref} className="sharp" src={img.src} alt={alt} width={img.w} height={img.h} draggable={false}
         loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} decoding="async"
         onLoad={() => setLoaded(true)} style={{opacity: loaded ? 1 : 0}} />
     </div>
@@ -88,8 +88,11 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     // elastic ends: compress beyond 2/98 instead of hard-clamping
     return raw < 2 ? 2 + (raw - 2) * .28 : raw > 98 ? 98 + (raw - 98) * .28 : raw; };
   const down = e => {
+    if (e.pointerType === 'mouse') e.preventDefault(); // stop native image/text drag eating the gesture
     touched.current = true; tween.current?.kill(); setSweeping(false);
     drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId};
+    try { box.current.setPointerCapture(e.pointerId); } catch {}
+    if (e.pointerType === 'mouse') { drag.current.moved = true; setActive(true); setPos(pct(e)); }
     drag.current.hold = setTimeout(() => { if (drag.current && !drag.current.moved) setPeek(true); }, 190);
   };
   const move = e => {
@@ -132,8 +135,8 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
         <div className="seam-handle"><ChevronRight size={15} className="flip" /><ChevronRight size={15} /></div>
         {locked > 0 && <span key={locked} className="lock-ring" />}
       </div>
-      <span className="seam-tag left" style={{opacity: shown > 16 ? 1 : 0}}>RAW</span>
-      <span className="seam-tag right" style={{opacity: shown < 84 ? 1 : 0}}>EDITED</span>
+      <span className="seam-tag left">RAW</span>
+      <span className="seam-tag right">EDITED</span>
       {peek && <span className="peek-tag">Holding the raw</span>}
       {children}
     </div>
@@ -145,15 +148,21 @@ function Avatar({name, size = 34}) {
   const hue = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   return <span className="avatar" style={{width: size, height: size, background: `linear-gradient(135deg,hsl(${hue} 42% 34%),hsl(${(hue + 50) % 360} 48% 22%))`}} aria-hidden="true">{initials}</span>;
 }
-function Count({value, decimals = 0}) {
-  const [v, setV] = useState(value); const prev = useRef(value);
+function Count({value, decimals = 0, animateOnMount = false, duration = 520}) {
+  // Single text node, mutated directly: no React re-render per frame, no stacked glyphs.
+  const ref = useRef(null); const prev = useRef(animateOnMount ? 0 : value);
+  const fmt = v => decimals ? v.toFixed(decimals) : Math.round(v).toLocaleString('en-US');
   useEffect(() => {
-    if (reduced() || prev.current === value) { setV(value); prev.current = value; return; }
-    const from = prev.current, t0 = performance.now(); let raf;
-    const step = t => { const k = Math.min(1, (t - t0) / 520); setV(from + (value - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) raf = requestAnimationFrame(step); };
-    raf = requestAnimationFrame(step); prev.current = value; return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span className="tnum">{v.toFixed(decimals)}</span>;
+    const el = ref.current; if (!el) return;
+    const from = prev.current; prev.current = value;
+    if (reduced() || from === value) { el.textContent = fmt(value); return; }
+    const o = {v: from};
+    const tween = gsap.to(o, {v: value, duration: duration / 1000, ease: 'power3.out', overwrite: true,
+      onUpdate: () => { el.textContent = fmt(o.v); },
+      onComplete: () => { el.textContent = fmt(value); }});
+    return () => tween.kill();
+  }, [value, decimals, duration]);
+  return <span ref={ref} className="tnum count-num">{fmt(prev.current)}</span>;
 }
 
 /* ---------- Feed card ---------- */
@@ -517,7 +526,14 @@ function ToolPage({tool, posts, onPublish, toast, fromPost}) {
               ))}
             </div>
             <p className="slot-detail" key={slotIdx}><strong>Slot {slotIdx + 1} — {slots[slotIdx].label}.</strong> {slots[slotIdx].instruction}</p>
-            {tool.requirements.length > 1 && <ul className="req-list">{tool.requirements.slice(0, 4).map((r, i) => <li key={i}>{r}</li>)}</ul>}
+            {tool.id === 'clip-five-shot-sunlit-architecture-montage'
+              ? <ul className="req-list">
+                  <li>Slot 2 is the wide window shot — whole room, sky readable through glass.</li>
+                  <li>Slot 3 is the tight window shot — closer framing, same sky, not a copy of slot 2.</li>
+                  <li>Order is the edit: distant, wide, tight, sunlit, exterior. The film follows your slots.</li>
+                </ul>
+              : [...new Set(tool.requirements)].length > 1 &&
+                <ul className="req-list">{[...new Set(tool.requirements)].slice(0, 4).map((r, i) => <li key={i}>{r}</li>)}</ul>}
           </section>
         </section>
 
@@ -627,24 +643,41 @@ function BoardsPage({posts}) {
   const [arena, setArena] = useState(arenas[0]);
   const [tick, setTick] = useState(0);
   const cd = useCountdown();
-  const prevRank = useRef({});
-  const rows = useMemo(() => {
-    const pool = posts.filter(p => p.arena === arena);
-    const jitter = (id, t) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 100000; const x = Math.sin(h * 12.9898 + t * 78.233) * 43758.5453; return ((x - Math.floor(x)) - .5) * .24; };
-    const sorted = pool.map(p => ({...p, live: tick === 0 ? p.score : Math.max(4.2, Math.min(4.99, p.score + jitter(p.id, tick)))}))
-      .sort((a, b) => b.live - a.live);
-    return sorted.map((p, i) => ({...p, delta: tick === 0 || prevRank.current[p.id] == null ? 0 : prevRank.current[p.id] - i}));
-  }, [posts, arena, tick]);
+  // "You" is a real row in the same sorted list: ranks always match scores.
+  const seed = useCallback(a => {
+    const pool = posts.filter(p => p.arena === a).map(p => ({...p, live: p.score, you: false}));
+    pool.push({id: 'you', photographer: 'You', title: 'Your frame, first night', toolName: 'Twilight Golden',
+      arena: a, recreated: 0, live: 4.71, you: true, after: pool[0]?.after});
+    return pool.sort((x, y) => y.live - x.live);
+  }, [posts]);
+  const [rows, setRows] = useState(() => seed(arenas[0]));
+  const [deltas, setDeltas] = useState({});
   const flipState = useRef(null);
+  useEffect(() => { setRows(seed(arena)); setTick(0); setDeltas({}); }, [arena, seed]);
   useEffect(() => {
-    rows.forEach((p, i) => { prevRank.current[p.id] = i; });
     if (flipState.current && !reduced()) {
       Flip.from(flipState.current, {duration: .42, ease: 'power3.inOut', stagger: .03, absolute: true, nested: true});
       flipState.current = null;
     }
   }, [rows]);
-  const doTick = () => { flipState.current = Flip.getState('.stand-row:not(.you)'); setTick(t => t + 1); };
-  const youAt = 2;
+  const doTick = () => {
+    flipState.current = Flip.getState('.stand-row');
+    setRows(prev => {
+      const before = {}; prev.forEach((p, i) => { before[p.id] = i; });
+      // Judging tick: decay everyone a touch, then one challenger earns a real
+      // boost past the frame above it, so the reorder is always visible.
+      const next = prev.map(p => ({...p, live: +(p.live - 0.008).toFixed(3)}));
+      const challengerIdx = 1 + (tick % Math.max(1, next.length - 1));
+      const challenger = next[challengerIdx], above = next[challengerIdx - 1];
+      challenger.live = +Math.min(4.99, above.live + 0.017 + (tick % 3) * 0.006).toFixed(3);
+      if (challengerIdx > 1) next[0].live = +(next[0].live - 0.012).toFixed(3); // holder pressure
+      const sorted = next.sort((a, b) => b.live - a.live);
+      const d = {}; sorted.forEach((p, i) => { d[p.id] = before[p.id] - i; });
+      setDeltas(d);
+      return sorted;
+    });
+    setTick(t => t + 1);
+  };
   return (
     <main className="page">
       <header className="page-head">
@@ -652,32 +685,29 @@ function BoardsPage({posts}) {
         <p>One global board only motivates the top 1%. Here every city and category has a holder — and a holder can be taken tonight.</p>
       </header>
       <div className="chip-row">{arenas.map(a => (
-        <button key={a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => flipSet(setArena)(a)}>{a}</button>))}</div>
+        <button key={a} className={'chip' + (arena === a ? ' on' : '')} onClick={() => setArena(a)}>{a}</button>))}</div>
       <div className="boards-grid">
         <section className="standings" aria-label={arena + ' standings'}>
           <div className="stand-head">
             <div><h2>{arena}</h2><p>Settles 7:00 PM · <span className="tnum">{cd}</span> left · scores decay hourly</p></div>
             <button className="btn ghost" onClick={doTick}><Flame size={15} /> {tick ? `Judging tick ${tick} — tick again` : 'Simulate a judging tick'}</button>
           </div>
-          {rows.map((p, i) => (
-            <React.Fragment key={p.id}>
-              {i === youAt && (
-                <div className="stand-row you">
-                  <span className="rank tnum">{i + 1}</span><Avatar name="You Shooter" />
-                  <span className="rail-row-text"><strong>You</strong><small>Two frames above you. Both beatable tonight.</small></span>
-                  <span className="delta">▲ chasing</span><strong className="tnum">4.71</strong>
-                </div>)}
-              <button className={'stand-row' + (i === 0 ? ' holder' : '')} data-flip-id={p.id} style={{animationDelay: (i * 45) + 'ms'}} onClick={() => go('/post/' + p.id)}>
-                <span className="rank tnum">{i === 0 ? <Crown size={18} /> : i + 1 + (i >= youAt ? 1 : 0)}</span>
-                <span className="mini-thumb"><Photo img={p.after} alt="" /></span>
-                <span className="rail-row-text"><strong>{p.photographer}</strong>
-                  <small>{p.title} · {p.toolName} · recreated {p.recreated}×</small></span>
-                {i === 0 && <span className="holder-tag">Holder · defends tonight</span>}
-                {p.delta !== 0 && <span className={'move ' + (p.delta > 0 ? 'up' : 'down')}>{p.delta > 0 ? '▲' : '▼'} {Math.abs(p.delta)}</span>}
-                <strong className="tnum"><Count value={p.live} decimals={2} /></strong>
-              </button>
-            </React.Fragment>
-          ))}
+          {rows.map((p, i) => {
+            const delta = deltas[p.id] || 0;
+            const inner = (<>
+              <span className="rank tnum">{i === 0 ? <Crown size={18} /> : i + 1}</span>
+              {p.you ? <Avatar name="You Shooter" /> : <span className="mini-thumb"><Photo img={p.after} alt="" /></span>}
+              <span className="rail-row-text"><strong>{p.photographer}</strong>
+                <small>{p.you ? (i === 0 ? 'Holding this board tonight.' : 'Frames above you are beatable tonight.')
+                  : `${p.title} · ${p.toolName} · recreated ${p.recreated}×`}</small></span>
+              {i === 0 && <span className="holder-tag">Holder · defends tonight</span>}
+              {delta !== 0 && <span className={'move ' + (delta > 0 ? 'up' : 'down')}>{delta > 0 ? '▲' : '▼'} {Math.abs(delta)}</span>}
+              <strong className="tnum"><Count value={p.live} decimals={2} /></strong>
+            </>);
+            return p.you
+              ? <div key={p.id} className={'stand-row you' + (i === 0 ? ' holder' : '')} data-flip-id={p.id}>{inner}</div>
+              : <button key={p.id} className={'stand-row' + (i === 0 ? ' holder' : '')} data-flip-id={p.id} onClick={() => go('/post/' + p.id)}>{inner}</button>;
+          })}
           <div className="newcomer-row"><Sparkles size={18} />
             <div><strong>Newcomer of the day</strong><p>First frame from a new photographer gets judged before the settle — no audience required.</p></div>
             <button className="btn mint" onClick={() => go('/create')}>Claim the slot</button>
@@ -755,7 +785,8 @@ function HouseParticles() {
       ...seg(45, 82, 45, 60, 7), ...seg(55, 82, 55, 60, 7), ...seg(45, 60, 55, 60, 5), // door
       ...seg(29, 56, 38, 56, 4), ...seg(29, 66, 38, 66, 4), ...seg(62, 56, 71, 56, 4), ...seg(62, 66, 71, 66, 4) // windows
     ].map(([x, y], i) => ({x, y, glyph: i % 2 ? '1' : '0',
-      sx: (i * 37 % 100), sy: (i * 53 % 100)}));
+      sx: Math.max(4, Math.min(96, x + ((i * 29) % 25) - 12)),
+      sy: Math.max(4, Math.min(96, y + ((i * 17) % 21) - 10))}));
   }, []);
   useEffect(() => {
     if (reduced() || !ref.current) { if (ref.current) ref.current.style.display = 'none'; return; }
@@ -764,10 +795,10 @@ function HouseParticles() {
     const skip = () => tl.progress(1);
     addEventListener('pointerdown', skip, {once: true});
     tl.fromTo(els,
-      {left: i => points[i].sx + '%', top: i => points[i].sy + '%', opacity: 0, scale: .4},
-      {left: i => points[i].x + '%', top: i => points[i].y + '%', opacity: 1, scale: 1,
-       duration: .68, ease: 'power3.inOut', stagger: {each: .006, from: 'random'}})
-      .to(els, {opacity: 0, scale: 1.35, duration: .3, ease: 'power2.out', stagger: {each: .004, from: 'center'}}, '+=0.18');
+      {left: i => points[i].sx + '%', top: i => points[i].sy + '%', opacity: 0},
+      {left: i => points[i].x + '%', top: i => points[i].y + '%', opacity: .9,
+       duration: .52, ease: 'power3.out', stagger: {each: .003, from: 'center'}})
+      .to(els, {opacity: 0, duration: .28, ease: 'power2.out'}, '+=0.14');
     return () => { tl.kill(); removeEventListener('pointerdown', skip); };
   }, [points]);
   return <div ref={ref} className="house-particles" aria-hidden="true">
@@ -783,23 +814,29 @@ function Hero({posts}) {
   const heroTool = toolById('model-twilight-golden');
   const p = {before: heroTool.before, after: heroTool.after, arena: 'Austin · Twilight'};
   const root = useRef(null);
+  const [seen] = useState(() => { try { return sessionStorage.getItem('board-hero-seen') === '1'; } catch { return false; } });
   useEffect(() => {
-    if (reduced() || !root.current) return;
+    try { sessionStorage.setItem('board-hero-seen', '1'); } catch {}
+    if (seen || reduced() || !root.current) return;
     const ctx = gsap.context(() => {
-      gsap.from('.hero h1 .line-inner', {yPercent: 115, duration: .64, ease: 'expo.out', stagger: .06, delay: .3});
-      gsap.from('.hero-kicker, .hero-sub', {y: 18, opacity: 0, duration: .7, ease: 'power3.out', stagger: .1, delay: .75});
-      gsap.from('.hero-upload', {y: 16, opacity: 0, duration: .55, ease: 'power3.out', delay: .8});
-      gsap.from('.trust-row span', {y: 14, opacity: 0, duration: .55, ease: 'power3.out', stagger: .09, delay: 1.15});
-      gsap.from('.hero-frame', {clipPath: 'inset(4% 4% 4% 4% round 24px)', opacity: .5, duration: .9, ease: 'power3.inOut', delay: .25});
+      const tl = gsap.timeline({defaults: {ease: 'power3.out'}});
+      tl.fromTo('.hero-frame', {clipPath: 'inset(3% 3% 3% 3% round 24px)', opacity: .65},
+          {clipPath: 'inset(0% 0% 0% 0% round 20px)', opacity: 1, duration: .62, ease: 'power3.inOut'}, 0)
+        .fromTo('.hero h1 .line-inner', {yPercent: 115}, {yPercent: 0, duration: .58, ease: 'expo.out', stagger: .055}, .04)
+        .fromTo('.hero-kicker, .hero-sub', {y: 14, opacity: 0}, {y: 0, opacity: 1, duration: .45, stagger: .07}, .34)
+        .fromTo('.hero-upload', {y: 14, opacity: 0}, {y: 0, opacity: 1, duration: .45}, .48)
+        .fromTo('.trust-row span', {y: 10, opacity: 0}, {y: 0, opacity: 1, duration: .4, stagger: .06}, .58);
+      const skip = () => tl.progress(1);
+      addEventListener('pointerdown', skip, {once: true});
+      tl.eventCallback('onComplete', () => removeEventListener('pointerdown', skip));
     }, root);
     return () => ctx.revert();
-  }, []);
+  }, [seen]);
   const glow = e => { const r = root.current.getBoundingClientRect();
     root.current.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
     root.current.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%'); };
   return (
     <section className="hero" ref={root} onPointerMove={glow}>
-      <HouseParticles />
       <div className="hero-copy">
         <p className="hero-kicker"><span className="live-dot" /> Live from photographers today</p>
         <h1><span className="split-line"><span className="line-inner">Your bracketed photos in.</span></span><span className="split-line"><span className="line-inner">A finished listing out.</span></span></h1>
@@ -810,13 +847,14 @@ function Hero({posts}) {
           <span className="btn mint">Start editing</span>
         </div>
         <div className="trust-row">
-          <span><strong className="tnum"><Count value={25} />%</strong> of US listings</span>
-          <span><strong className="tnum"><Count value={7000} />+</strong> photographers daily</span>
-          <span><strong className="tnum"><Count value={15} /> min</strong> shoot to delivery</span>
+          <span><strong className="tnum"><Count value={25} animateOnMount={!seen} duration={620} />%</strong> of US listings</span>
+          <span><strong className="tnum"><Count value={7000} animateOnMount={!seen} duration={620} />+</strong> photographers daily</span>
+          <span><strong className="tnum"><Count value={15} animateOnMount={!seen} duration={620} /> min</strong> shoot to delivery</span>
         </div>
       </div>
       <div className="hero-frame">
         <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager />
+        {!seen && <HouseParticles />}
         <p className="hero-cap">Twilight Golden, raw to finished. The board below is judged blind.</p>
       </div>
     </section>
@@ -847,11 +885,12 @@ function PricingCalc() {
       <div className="calc-out">
         <div><small>Per photo · {tier}</small><strong className="tnum">$<Count value={price} decimals={2} /></strong></div>
         <div><small>You pay</small><strong className="tnum mint">$<Count value={total} decimals={2} /></strong></div>
-        <button className="btn mint big" onClick={() => go('/create')}>Start with 5 free</button>
+        <button className="btn mint big calc-cta" onClick={() => go('/create')}>Start with 5 free <ArrowRight size={17} /></button>
       </div>
-      <div className="tier-pills">
-        {[['Starter','$2.00','1–9'],['Pro','$1.75','10–49'],['Studio','$1.50','50+']].map(([n,pr,r]) => (
-          <span key={n} className={'tier-pill' + (tier === n ? ' on' : '')}>{n} <strong className="tnum">{pr}</strong> · {r}</span>))}
+      <div className="tier-pills" role="group" aria-label="Jump to a pricing tier">
+        {[['Starter','$2.00','1–9 photos',9],['Pro','$1.75','10–49 photos',25],['Studio','$1.50','50+ photos',50]].map(([n,pr,r,set]) => (
+          <button key={n} type="button" aria-pressed={tier === n} onClick={() => setPhotos(set)}
+            className={'tier-pill' + (tier === n ? ' on' : '')}>{n} <strong className="tnum">{pr}</strong> · {r}</button>))}
       </div>
     </div>
   );

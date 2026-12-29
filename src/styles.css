@@ -492,3 +492,41 @@ button:active{transition-duration:var(--t-press)}
 @keyframes revealname{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:blur(0)}}
 .proc-word{animation-duration:240ms}
 @media(prefers-reduced-motion:reduce){.act.on svg{animation:none}}
+
+/* ===== v2.1 polish fix (browser QA) ===== */
+:root{--muted:rgba(241,251,255,.76);--faint:rgba(241,251,255,.6)}
+.photo img{-webkit-user-drag:none;user-select:none}
+.count-num{display:inline-block;font-variant-numeric:tabular-nums;min-width:1ch}
+/* pricing CTA: text can never vanish into the pill */
+.btn.mint{color:#032630}
+.calc-cta{color:#032630;opacity:1;text-shadow:none}
+.calc-cta svg{color:#032630}
+.tier-pill{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;gap:5px;transition:border-color 160ms var(--ease-snappy),background 160ms}
+@media(hover:hover){.tier-pill:hover{border-color:var(--mint)}}
+/* labels over photos: solid scrim pills, consistent corners */
+.seam-tag{top:auto;bottom:14px;background:rgba(3,14,17,.9);color:#fff;border:1px solid rgba(255,255,255,.34);
+ box-shadow:0 6px 20px rgba(0,0,0,.45);backdrop-filter:none}
+.seam-tag.right{background:var(--mint);color:#032630;border-color:var(--mint)}
+.peek-tag{top:14px;bottom:auto;background:rgba(3,14,17,.92);color:var(--pale);border:1px solid rgba(150,239,254,.4)}
+.frame-top{left:14px;right:14px;justify-content:space-between;align-items:flex-start}
+.glass-pill{background:rgba(3,14,17,.9);border-color:rgba(255,255,255,.3);color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.glass-pill.dim{color:#d9f2fa}
+.tool-kind{background:rgba(3,14,17,.92);color:#fff;border:1px solid rgba(255,255,255,.3);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.featured-meta small{color:var(--pale);text-shadow:0 1px 8px rgba(0,0,0,.8)}
+.featured-meta span{color:#e2f4fa}
+.shoot-card small{color:var(--pale)}
+.train-strip small,.trail small{background:rgba(3,14,17,.92);color:#fff;border:1px solid rgba(255,255,255,.22)}
+.video-cap{background:rgba(3,14,17,.92);color:#fff}
+/* hero intro contained inside the frame, quiet */
+.hero-frame{position:relative}
+.house-particles{inset:0;z-index:6;border-radius:20px;
+ background:radial-gradient(62% 58% at 50% 48%,rgba(3,14,17,.52),transparent 78%)}
+.house-particles span{font-size:11px;color:var(--pale);text-shadow:0 0 6px rgba(3,14,17,.95),0 0 14px var(--mint-60)}
+/* filter bar tidy: button + count grouped, pills follow */
+.filter-bar .sort-count{margin-left:0;color:var(--muted);font-weight:700}
+.filter-bar{row-gap:8px}
+/* captions: contrast + no orphan wraps */
+.frame-note,.hero-cap,.rail-sub,.kind-blurb,.create-note,.drag-hint{text-wrap:pretty}
+.frame-note span{color:var(--muted)}
+.hero-cap{color:var(--muted)}
+.score small,.who-text small,.tool-foot,.slot small{color:var(--muted)}
