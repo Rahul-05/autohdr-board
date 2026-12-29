@@ -334,6 +334,8 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
               <span className="glass-pill dim">{post.hoursAgo < 24 ? post.hoursAgo + 'h' : Math.round(post.hoursAgo / 24) + 'd'} on the board</span>
             </div>
           </Seam>}
+      {coach && !revealed && <div className="blind-steps" aria-label="How blind judging works">
+        <span className="on">1 Compare</span><span>2 Rate</span><span>3 Reveal</span></div>}
       <div className="frame-meta">
         <button className="who" onClick={() => go('/post/' + post.id)} aria-label={'Open ' + post.title}>
           {revealed ? <Avatar name={post.photographer} />
@@ -734,6 +736,9 @@ function ToolPage({tool, posts, onPublish, fromPost, saved, onSave}) {
             <Upload size={26} />
             <h2>Drop your shot here</h2>
             <p key={slotIdx}>{slots.length > 1 ? `Slot ${slotIdx + 1}: ${slots[slotIdx].label.toLowerCase()} — ${slots[slotIdx].instruction}` : 'One frame. See it finished before you pay.'}</p>
+            <p className="cost-upfront"><strong className="tnum">{tool.credits} credits</strong> per finished photo · balance <span className="tnum">{CREDITS}</span> · preview free, charged on download</p>
+            {/twilight|blue hour|melt|dusk/i.test(tool.title + tool.summary + tool.kind) &&
+              <p className="mls-label">MLS-ready export · relight labelled “virtually enhanced”</p>}
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} aria-label="Upload a photo" />
             <button className="btn mint big" onClick={() => fileRef.current?.click()}>Choose a photo</button>
             <button className="btn ghost" onClick={sample}>Use a sample</button>
@@ -830,7 +835,16 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             <div><dt>Recreated</dt><dd className="tnum">{post.recreated}×</dd></div>
             <div><dt>Respect</dt><dd className="tnum">{post.respect + (respect[post.id] ? 1 : 0)}</dd></div>
             <div><dt>On board</dt><dd>{post.hoursAgo < 24 ? post.hoursAgo + ' hours' : Math.round(post.hoursAgo / 24) + ' days'}</dd></div>
+            <div><dt>Export</dt><dd>{/twilight|blue hour/i.test(post.arena) ? 'MLS-ready · virtually enhanced' : 'MLS-ready'}</dd></div>
           </dl>
+          <section className="versions" aria-label="Edit versions">
+            <h3 className="side-h">Versions — always a way back</h3>
+            {[['v3','Current · on the board',true],['v2','Warmer sky, windows held',false],['v1','First edit',false]].map(([v,label,cur]) => (
+              <div key={v} className={'version-row' + (cur ? ' current' : '')}>
+                <strong className="tnum">{v}</strong><span>{label}</span>
+                {!cur && <button className="btn ghost" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>Re-edit from {v}</button>}
+              </div>))}
+          </section>
           <button className={'btn big wide ' + (rated[post.id] != null ? 'mint' : 'ghost')} onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate this look with ' + tool.title}>
             <Repeat2 size={18} /> Recreate
           </button>
@@ -961,6 +975,7 @@ function BoardsPage({posts}) {
             <div><strong>Newcomer of the day</strong><p>First frame from a new photographer gets judged before the settle — no audience required.</p></div>
             <button className="btn mint" onClick={() => go('/create')}>Claim slot</button>
           </div>
+          <p className="city-regular"><Sparkles size={15} /> City Regular (90 days): <strong>{[...rows].filter(r => !r.you).sort((a,b) => b.recreated - a.recreated)[0]?.photographer}</strong> — most recreated locally, crown beside the holder's.</p>
         </section>
         <aside className="rail">
           <section className="rail-box">
@@ -970,6 +985,14 @@ function BoardsPage({posts}) {
               <li><strong>Tool creators climb too.</strong> Every recreate credits the photographer and the tool.</li>
               <li><strong>Blind judging.</strong> Compare, rate 1–5, then the name reveals. Reputation can't sway the score.</li>
               <li><strong>Decay.</strong> Old frames fade, so tonight always matters.</li>
+            </ul>
+          </section>
+          <section className="rail-box">
+            <p className="rail-kicker"><BadgeCheck size={14} /> Fair by design</p>
+            <ul className="why-list">
+              <li><strong>20 blind ratings before ranking.</strong> Every frame earns its place unseen.</li>
+              <li><strong>Signals, weighted:</strong> recreate &gt; save &gt; send &gt; blind rating &gt; respect.</li>
+              <li><strong>City Regular:</strong> a second crown for the most-recreated local over 90 days — not just tonight's holder.</li>
             </ul>
           </section>
           <section className="rail-box">
@@ -987,6 +1010,7 @@ const SHOOT_TYPES = [['Twilight exterior', 'model-twilight-golden'], ['Kitchen',
   ['Whole tour', 'film-vice-city'], ['Blue hour', 'preset-melt-blue-hour'], ['Five-shot film', 'clip-five-shot-sunlit-architecture-montage']];
 function CreatePage() {
   const [shoot, setShoot] = useState(SHOOT_TYPES[0]);
+  const [brackets, setBrackets] = useState({dark: true, mid: true, bright: false});
   return (
     <main className="page">
       <header className="page-head">
@@ -1016,6 +1040,18 @@ function CreatePage() {
         <div className="chip-row">{['Twilight brackets ×3','Kitchen brackets ×5','Whole listing, 24 frames','Blue-hour exterior'].map(label => (
           <button key={label} className="chip" onClick={() => go('/tool/' + shoot[1])}>{label}</button>))}</div>
       </div>
+      <section className="bracket-check" aria-label="Bracket completeness check">
+        <h2>Bracket check, before you upload</h2>
+        <div className="chip-row tight">
+          {[['dark','Darkest · windows'],['mid','Mid · room'],['bright','Brightest · shadows']].map(([k,label]) => (
+            <button key={k} className={'chip small' + (brackets[k] ? ' on' : '')} aria-pressed={brackets[k]}
+              onClick={() => setBrackets(b => ({...b, [k]: !b[k]}))}>{brackets[k] ? '✓ ' : ''}{label}</button>))}
+        </div>
+        <p role="status">{!brackets.dark ? 'Missing the darkest frame — windows will blow out. Re-shoot it if you can.'
+          : !brackets.bright ? 'Missing the brightest frame — shadows may go muddy. You can still publish.'
+          : !brackets.mid ? 'Missing the mid frame — the blend has nothing to anchor to.'
+          : 'Full set. Windows held, shadows open — ready to edit.'}</p>
+      </section>
       <p className="create-note">Your frame joins the board, gets judged blind, and can hold {shoot[0].toLowerCase()} tonight.</p>
     </main>
   );
@@ -1073,7 +1109,7 @@ function Hero({posts}) {
       </div>
       <div className="hero-frame">
         <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager introSweep />
-        <p className="hero-cap">Melt Blue Hour — daylight to dusk in one drag.</p>
+        <p className="hero-cap">Melt Blue Hour — drag the seam, light spills: the Exposure Bloom.</p>
       </div>
     </section>
   );
@@ -1180,7 +1216,7 @@ function StylesPage() {
       <span className="tool-thumb"><Photo img={t.poster} alt={t.title + ' style example'} />
         <span className="tool-kind">{t.kind.replace('Photo ', '').replace('Video ', '')}</span></span>
       <span className="tool-body"><strong>{t.title}</strong><small>{t.summary}</small>
-        <span className="tool-foot"><span>by {t.creator}</span><span className="tnum">★ {t.rating.toFixed(1)}</span></span></span>
+        <span className="tool-foot"><span>by {t.creator}</span><span className="tnum">★ {t.rating.toFixed(1)} · {t.credits} cr</span></span></span>
     </button>);
   return (
     <main className="page">
@@ -1342,7 +1378,7 @@ function CaseStudyPage() {
       <h2>What the research said</h2>
       <p>We studied the field and the brief, then built our own answer: orientation without a gate, how-made on every post, room filters photographers think in, honest disclosure, and our spikes — blind compare-rate-reveal judging, winnable arenas, and light as the signature. Mechanisms learned, expression ours.</p>
       <h2>The concept</h2>
-      <p>City-by-category arenas with a holder who defends nightly. Judging is blind and physical: drag the raw-to-edit seam, release where the edit earns it. Recreate preloads the exact tool and credits photographer and creator, so status compounds on both sides. Scores decay, boards settle at seven, newcomers get judged first.</p>
+      <p>City-by-category arenas with a holder who defends nightly. Judging is blind and physical: compare on the raw-to-edit seam, rate 1–5, then the name reveals — 20 blind ratings before any frame can rank. Recreate preloads the exact tool and credits photographer and creator, so status compounds on both sides. Scores decay, boards settle at seven, newcomers get judged first, and a City Regular crown rewards the most-recreated local over 90 days.</p>
       <h2>The signature: Exposure Bloom</h2>
       <p>As the seam carries raw into edited, light spills from the seam into the frame while you compare. Judging is a separate, explicit step — rate 1–5, then the name reveals with a bloom pulse. Compare, rate, reveal: proof first, verdict second, brand throughout.</p>
       <h2>Motion, mobile, cuts</h2>
@@ -1426,7 +1462,7 @@ function HowPage() {
         <span><strong>1</strong>Upload brackets</span><span><strong>2</strong>We blend + correct</span>
         <span><strong>3</strong>Drag the seam</span><span><strong>4</strong>Deliver, then compete</span>
       </div>
-      <h2>Judging</h2><p>Names and scores hide until you release the seam. Boards are city by category, settle at 7 PM, and decay so tonight always matters.</p>
+      <h2>Judging</h2><p>Compare by dragging — that never reveals. Rate 1–5, then name and score reveal. Every frame gets 20 blind ratings before it can rank; signals weigh recreate &gt; save &gt; send &gt; blind rating &gt; respect. Boards are city by category, settle at 7 PM, decay so tonight matters, and crown a City Regular over 90 days beside each holder.</p>
       <h2>Recreating</h2><p>Every frame links to the tool that made it, inputs preloaded in order. The photographer and the tool creator both get credited.</p>
       <div className="ed-cta">
         <button className="btn mint big" onClick={() => go('/create')}>Put a frame up</button>
@@ -1523,7 +1559,7 @@ function FilesPage({posts, folder}) {
     {FOLDERS.map(([id,name,n],i)=>(
       <button key={id} className="rail-row folder-row" onClick={()=>go('/files/'+id)}>
         <span className="mini-thumb"><Photo img={posts[i%posts.length].after} alt=""/></span>
-        <span className="rail-row-text"><strong>{name}</strong><small>{n} photos</small></span><ChevronRight size={17}/></button>))}
+        <span className="rail-row-text"><strong>{name}</strong><small>{n} photos{n ? ' · latest v2 · re-edit anytime' : ''}</small></span><ChevronRight size={17}/></button>))}
     <div className="ed-cta"><button className="btn mint" onClick={()=>go('/create')}><Plus size={16}/> New shoot</button></div></main>);
 }
 function TrailerPlayer() {
@@ -1635,10 +1671,10 @@ function ReviewLanding({startWalk}) {
       <div className="landing-grid">
         <section className="landing-copy">
           <h1>Edit the shoot.<br />Hold the board.</h1>
-          <p>Blind judging: compare, rate, reveal. City boards settle nightly.</p>
+          <p>Photographers edit, download, and leave. The Board gives them a city crown to defend nightly — judged blind: compare, rate, reveal.</p>
           <button className="btn mint big landing-open" onClick={enterApp}>
             Open prototype <ArrowRight size={18} /></button>
-          <small className="landing-note">Works signed-out, mobile + desktop. Frames simulated in-browser, nothing uploads.</small>
+          <small className="landing-note">No sign-in, no gate — the prototype is the product. Mobile + desktop, vertical-record friendly. Frames simulated in-browser, nothing uploads.</small>
           <div className="landing-entries">
             {entries.map(([label, sub, fn, Icon]) => (
               <button key={label} className="landing-entry" onClick={fn}>
@@ -1652,7 +1688,7 @@ function ReviewLanding({startWalk}) {
         <section className="landing-frame" aria-label="Drag the seam">
           <Seam before={heroTool.before} after={heroTool.after} title="Melt Blue Hour, daylight to dusk"
             className="hero-seam landing-seam" eager introSweep />
-          <p className="hero-cap">Melt Blue Hour — daylight to dusk in one drag.</p>
+          <p className="hero-cap">Melt Blue Hour — drag the seam, light spills: the Exposure Bloom.</p>
         </section>
       </div>
     </main>);
