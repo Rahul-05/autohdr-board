@@ -127,7 +127,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     const io = new IntersectionObserver(es => {
       if (es[0].isIntersecting && !swept.current) {
         swept.current = true; setSweeping(true);
-        animateTo(30, 72, 620, 'sine.inOut', () =>
+        animateTo(posRef.current, 72, 620, 'sine.inOut', () =>
           animateTo(72, initial, 380, 'power3.out', () => setSweeping(false)));
       }
     }, {threshold: .45});
@@ -139,6 +139,10 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     if (drag.current) return; // second finger never hijacks the gesture
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     touched.current = true;
+    if (sweeping) { // interrupt intro: seam settles back to centre, Bloom off
+      tween.current?.kill(); setSweeping(false);
+      if (e.pointerType !== 'mouse') animateTo(posRef.current, initial, 380, 'power3.out');
+    }
     drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, type: e.pointerType};
     if (e.pointerType === 'mouse') {
       e.preventDefault(); tween.current?.kill(); setSweeping(false);
@@ -169,7 +173,8 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     const d = drag.current; drag.current = null; if (!d) return;
     clearTimeout(d.hold); setPeek(false); setActive(false);
     if (d.moved) {
-      let target = Math.max(2, Math.min(98, targetRef.current));
+      // Rateable seams rest at the verdict; showcase seams spring back to centre.
+      let target = rateable ? Math.max(2, Math.min(98, targetRef.current)) : initial;
       if (Math.abs(target - 50) < 1.6) target = 50; // subtle centre snap
       animateTo(posRef.current, target, 380, 'power3.out');
       if (rate && rateable && onRate) { navigator.vibrate?.(6); setLocked(k => k + 1); setTimeout(() => setLocked(0), 780); onRate(target); }
@@ -373,7 +378,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
   return (
     <main className="page board-page">
       <Hero posts={posts} />
-      <p className="orient"><strong>The Board is AutoHDR's live feed as a competition.</strong> Drag a seam to judge blind, recreate what beats you, hold your city's board tonight. No sign-up.
+      <p className="orient">Drag a seam to judge blind. No sign-up.
         {tourHint && <span className="tour-hint"><button className="orient-tour hint" onClick={startWalk} aria-label="Take the guided tour"><Play size={14} fill="currentColor" /> New here? Tour</button>
           <button className="tour-dismiss" onClick={dismissTour} aria-label="Dismiss tour hint"><X size={14} /></button></span>}</p>
       <div className="feed-tabs" role="tablist" aria-label="Feed">
@@ -714,7 +719,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
   return (
     <main className="page post-page">
       <button className="back" onClick={() => history.length > 1 ? history.back() : go('/')}><ArrowLeft size={16} /> The Board</button>
-      {shared && <p className="orient"><strong>A friend shared this frame.</strong> Drag the seam to judge it blind, then recreate the look on your own shoot — no sign-up.</p>}
+      {shared && <p className="orient">Shared frame — drag to judge blind, then recreate it.</p>}
       <div className="post-layout">
         <section>
           {mode === 'film' && post.film && <div className="film-frame post-film">
@@ -981,18 +986,18 @@ function Hero({posts}) {
         <p className="hero-sub">Brackets in, finished listing out — then blind judging decides who holds your city tonight. Drag the seam.</p>
         <div className="hero-upload" onClick={() => go('/create')} role="button" tabIndex={0}
           onKeyDown={e => e.key === 'Enter' && go('/create')} aria-label="Drop bracketed photos here">
-          <Upload size={19} /><span>Drop bracketed photos here<small>JPG, PNG or RAW · first 5 free · no card</small></span>
+          <Upload size={19} /><span>Drop bracketed photos<small>First 5 free · no card</small></span>
           <span className="btn mint">Start editing</span>
         </div>
         <div className="trust-row">
-          <span><strong className="tnum"><Count value={25} animateOnMount={!seen} duration={620} />%</strong> of US listings</span>
-          <span><strong className="tnum"><Count value={7000} animateOnMount={!seen} duration={620} />+</strong> photographers daily</span>
-          <span><strong className="tnum"><Count value={15} animateOnMount={!seen} duration={620} /> min</strong> shoot to delivery</span>
+          <span><strong className="tnum"><Count value={25} animateOnMount={!seen} duration={620} />%</strong><small>of US listings</small></span>
+          <span><strong className="tnum"><Count value={7000} animateOnMount={!seen} duration={620} />+</strong><small>photographers daily</small></span>
+          <span><strong className="tnum"><Count value={15} animateOnMount={!seen} duration={620} /> min</strong><small>shoot to delivery</small></span>
         </div>
       </div>
       <div className="hero-frame">
         <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager introSweep />
-        <p className="hero-cap">Melt Blue Hour, daylight to dusk in one drag. The board below is judged blind.</p>
+        <p className="hero-cap">Melt Blue Hour — daylight to dusk in one drag.</p>
       </div>
     </section>
   );
@@ -1053,7 +1058,7 @@ function HomeSections({posts}) {
         <div className="tonight-card">
           <div><p className="rail-kicker"><Timer size={14}/> Your board tonight</p>
           <h3>Austin · Twilight settles in <span className="tnum">{cd}</span></h3>
-          <p>You're 4th at 4.71. One strong frame before seven can take the crown — holders defend, scores decay.</p></div>
+          <p>You're 4th at 4.71. One strong frame can take the crown.</p></div>
           <button className="btn mint" onClick={()=>go('/boards')}>Defend it</button>
         </div>
         <div className="shoots-row" aria-label="Your shoots">
@@ -1511,7 +1516,7 @@ function InvitePage({toast}) {
     <p>Invite a photographer. You both get 25 credits when their first frame is judged — no nagging, one link.</p></header>
     <div className="tonight-card"><div><p className="rail-kicker"><Sparkles size={14}/> Challenge a holder</p>
       <h3>“Take Austin · Twilight tonight.”</h3>
-      <p>Send a holder a direct challenge: same board, same settle, blind judging decides. Agencies can invite whole teams to one board.</p></div>
+      <p>Same board, same settle, blind judging decides.</p></div>
       <button className="btn mint" onClick={()=>go('/boards')}>Pick a board</button></div>
     <div className="create-cta"><div><h2>Your invite link</h2><p className="tnum">{link}</p></div>
       <button className="btn mint big" onClick={async()=>{try{await navigator.clipboard.writeText(link);toast('Invite link copied. 25 credits each.');}catch{toast(link);}}}>Copy invite link</button></div>
@@ -1537,9 +1542,7 @@ function ReviewLanding({startWalk}) {
       <div className="landing-grid">
         <section className="landing-copy">
           <h1>Edit the shoot.<br />Hold the board.</h1>
-          <p>A feed photographers can hold: blind judging by dragging the raw-to-edit seam,
-            city boards that settle nightly, and light that spills from the seam — the Exposure Bloom.
-            Built for phone and desktop. Drag the frame.</p>
+          <p>Blind judging by seam, city boards that settle nightly. Drag the frame.</p>
           <button className="btn mint big landing-open" onClick={enterApp}>
             Open prototype <ArrowRight size={18} /></button>
           <small className="landing-note">Works signed-out, mobile + desktop. Frames simulated in-browser, nothing uploads.</small>

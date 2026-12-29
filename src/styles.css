@@ -1176,3 +1176,43 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
 .hero-seam::after,.landing-seam::after,.film-frame::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
  background:radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(2,8,10,.34) 100%)}
 @media(prefers-reduced-motion:reduce){.hero-seam .seam-img img,.landing-seam .seam-img img{animation:none}}
+
+/* ===== v3.5: no big explainer, Bloom fully OFF at rest, tighter hero ===== */
+/* Root cause of resting wash: .hero-seam .seam-bloom{opacity:1} (v3.3) outranked
+   the v3.4 resting-off rule. These selectors win on specificity + order. */
+.seam .seam-bloom,.seam.hero-seam .seam-bloom,.seam.landing-seam .seam-bloom{opacity:0}
+.seam.active .seam-bloom,.seam.sweeping .seam-bloom,
+.seam.hero-seam.active .seam-bloom,.seam.hero-seam.sweeping .seam-bloom,
+.seam.landing-seam.active .seam-bloom,.seam.landing-seam.sweeping .seam-bloom{opacity:1}
+.seam.peeking .seam-bloom{opacity:.55}
+.seam:focus-visible .seam-bloom{opacity:.85}
+@media(hover:hover) and (pointer:fine){.seam:hover .seam-bloom{opacity:.8}}
+@media(prefers-reduced-motion:reduce){
+ .seam .seam-bloom,.seam.hero-seam .seam-bloom,.seam.landing-seam .seam-bloom{opacity:0}
+ .seam.active .seam-bloom{opacity:.5}}
+/* True colour at rest: no grade filter, no vignette wash on seam photos.
+   (.raw-look stays: simulated raw only where no before frame exists.) */
+.seam .photo .sharp,.seam .photo .ph,.seam .seam-img .sharp,.seam .seam-raw .sharp,.seam .seam-raw .ph{filter:none}
+.seam .seam-raw .raw-look .sharp,.seam .seam-raw .raw-look .ph{filter:saturate(.52) brightness(.8) contrast(.94)}
+.hero-seam::after,.landing-seam::after{content:none}
+/* Orient: one short plain line, no showcase box */
+.orient{border:0;background:none;border-radius:0;padding:0;margin:0 0 16px;
+ font-size:14.5px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.orient .tour-hint{margin-left:0}
+.orient-tour{margin-left:0}
+/* Stats: tidy 3-col, number over label, never an orphan wrap */
+.trust-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:560px}
+.trust-row>span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.trust-row small{color:var(--muted);font-size:12.5px;line-height:1.35;font-weight:600}
+@media(max-width:720px){
+ .hero{gap:18px;margin:2px 0 30px}
+ .hero-kicker{margin-bottom:10px}
+ .hero-sub{margin:12px 0 16px}
+ .hero-upload{padding:12px 14px;gap:10px;border-radius:16px}
+ .hero-upload .btn{min-height:46px}
+ .trust-row{gap:10px;margin-top:16px}
+ .trust-row strong{font-size:18px}
+ .trust-row small{font-size:11.5px}
+ .hero-cap{margin-top:10px}
+ .orient{margin-bottom:14px}
+}
