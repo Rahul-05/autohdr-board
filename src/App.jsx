@@ -208,17 +208,17 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
       </div>
       <div className="frame-actions">
         <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate with ' + tool.title}>
-          <Repeat2 size={16} /> <span className="act-text">Recreate <span className="act-tool">· {tool.title}</span></span>
+          <Repeat2 size={16} /> <span className="act-text">Recreate</span>
         </button>
-        <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect} aria-label="Respect this frame">
+        <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect} aria-label="Respect this frame" title="Respect">
           <Heart size={16} fill={respect ? 'currentColor' : 'none'} /> <span className="act-word">Respect</span> <Count value={post.respect + (respect ? 1 : 0)} />
         </button>
-        <button className="act icon-act" onClick={e => { const seam = e.currentTarget.closest('.frame-card')?.querySelector('.seam'); seam?.scrollIntoView({block:'center',behavior:'smooth'}); seam?.focus({preventScroll:true}); }} aria-label="Rate by dragging the seam"><Star size={16} /> <span className="act-word">Rate</span></button>
-        <button className={'act icon-act' + (saved ? ' on-save' : '')} onClick={() => onSave && onSave(post.id)} aria-pressed={!!saved} aria-label={saved ? 'Saved' : 'Save frame'}><Bookmark size={16} fill={saved ? 'currentColor' : 'none'} /> <span className="act-word">Save</span></button>
-        <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame"><Images size={16} /> <span className="act-word">Open</span></button>
-        <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame"><Share2 size={16} /> <span className="act-word">Share</span></button>
+        <button className="act icon-act" onClick={e => { const seam = e.currentTarget.closest('.frame-card')?.querySelector('.seam'); seam?.scrollIntoView({block:'center',behavior:'smooth'}); seam?.focus({preventScroll:true}); }} aria-label="Rate by dragging the seam" title="Rate"><Star size={16} /> <span className="act-word">Rate</span></button>
+        <button className={'act icon-act' + (saved ? ' on-save' : '')} onClick={() => onSave && onSave(post.id)} aria-pressed={!!saved} aria-label={saved ? 'Saved' : 'Save frame'} title={saved ? 'Saved' : 'Save'}><Bookmark size={16} fill={saved ? 'currentColor' : 'none'} /> <span className="act-word">Save</span></button>
+        <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame" title="Open"><Images size={16} /> <span className="act-word">Open</span></button>
+        <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame" title="Share"><Share2 size={16} /> <span className="act-word">Share</span></button>
       </div>
-      <p className="frame-note">“{post.note}” <span>{post.exif} · recreated {post.recreated}×</span></p>
+      <p className="frame-note">“{post.note}” <span>Made with {tool.title} · {post.exif} · recreated {post.recreated}×</span></p>
     </article>
   );
 }
@@ -233,7 +233,7 @@ function Rail({posts, rated}) {
         <h2>Boards settle 7:00 PM</h2>
         <p className="rail-big tnum">{cd}</p>
         <p className="rail-sub">Holders defend or hand the crown over. Scores decay, so yesterday's frame can't coast.</p>
-        <button className="btn ghost" onClick={() => go('/boards')}>See every board <ArrowRight size={15} /></button>
+        <button className="btn ghost" onClick={() => go('/boards')}>All boards <ArrowRight size={15} /></button>
       </section>
       <section className="rail-box">
         <p className="rail-kicker"><Trophy size={14} /> Holding right now</p>
@@ -250,7 +250,7 @@ function Rail({posts, rated}) {
         <h3>First frame today gets judged first.</h3>
         <p className="rail-sub">No followers needed. Blind judging means a nobody can take Austin · Twilight tonight.</p>
         <button className="btn mint" onClick={() => go('/create')}><Plus size={16} /> Put a frame up</button>
-        <button className="btn ghost" onClick={() => go('/invite')}>Invite a photographer — you both get 25 credits</button>
+        <button className="btn ghost" onClick={() => go('/invite')}>Invite a rival</button>
       </section>
     </aside>
   );
@@ -298,7 +298,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
     <main className="page board-page">
       <Hero posts={posts} />
       <p className="orient"><strong>The Board is AutoHDR's live feed as a competition.</strong> Drag a seam to judge blind, recreate what beats you, hold your city's board tonight. No sign-up.
-        <button className="orient-tour" onClick={startWalk}><Play size={14} fill="currentColor" /> Watch the walkthrough</button></p>
+        <button className="orient-tour" onClick={startWalk}><Play size={14} fill="currentColor" /> Tour</button></p>
       <div className="feed-tabs" role="tablist" aria-label="Feed">
         {[['foryou','For you'],['following','Following'],['leaders','Leaders']].map(([k,label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''}
@@ -362,7 +362,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
             saved={saved.includes(p.id)} onSave={onSave}
             onRate={onRate} onRespect={onRespect} onShare={onShare} />)}
           {!list.length && <div className="empty"><h2>{tab === 'following' ? 'Nobody you follow is on this board yet.' : 'No frames on this board yet.'}</h2><p>{tab === 'following' ? 'Follow a photographer from their profile and their frames land here.' : "First holder takes it. That's the point."}</p>
-            <button className="btn mint" onClick={() => go('/create')}>Put the first frame up</button></div>}
+            <button className="btn mint" onClick={() => go('/create')}>Put a frame up</button></div>}
         </div>
         <Rail posts={posts} rated={rated} />
       </div>
@@ -538,7 +538,7 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
                   <span><BadgeCheck size={16} /> Your frame, {tool.title} applied. Drag it. Hold to see the raw.</span>
                   <div className="stage-btns">
                     <button className="btn ghost" onClick={() => { setStage('example'); setUserImg(null); }}>Try another</button>
-                    <button className="btn mint" onClick={publish}><Trophy size={16} /> Publish to the board</button>
+                    <button className="btn mint" onClick={publish}><Trophy size={16} /> Publish</button>
                   </div>
                 </div>
               </>
@@ -590,10 +590,10 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
             <p key={slotIdx}>{slots.length > 1 ? `Slot ${slotIdx + 1}: ${slots[slotIdx].label.toLowerCase()} — ${slots[slotIdx].instruction}` : 'One frame. See it finished before you pay.'}</p>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} aria-label="Upload a photo" />
             <button className="btn mint big" onClick={() => fileRef.current?.click()}>Choose a photo</button>
-            <button className="btn ghost" onClick={sample}>No file handy? Use a sample shot</button>
+            <button className="btn ghost" onClick={sample}>Use a sample</button>
             <small>{tool.credits} credits per photo · balance {CREDITS} · concept preview, your file never leaves this tab</small>
             <button className="btn ghost" onClick={() => onSave(tool.id)} aria-pressed={saved.includes(tool.id)}>
-              <Bookmark size={15} fill={saved.includes(tool.id) ? 'currentColor' : 'none'} /> {saved.includes(tool.id) ? 'Saved' : 'Save this tool'}</button>
+              <Bookmark size={15} fill={saved.includes(tool.id) ? 'currentColor' : 'none'} /> {saved.includes(tool.id) ? 'Saved' : 'Save'}</button>
           </div>
           <div className="side-box">
             <h3>Honest inputs, better outputs</h3>
@@ -607,10 +607,10 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
             <h3>Creator economics</h3>
             <p>Recreated <strong className="tnum">{examples.reduce((a,p)=>a+p.recreated,0)}×</strong> from the board so far.
             At {tool.credits} credits a photo, that's about <strong className="tnum">{examples.reduce((a,p)=>a+p.recreated,0)*tool.credits} credits</strong> of demand credited to {tool.creator}.</p>
-            <button className="btn ghost" onClick={() => go('/train')}>Train your own look</button>
+            <button className="btn ghost" onClick={() => go('/train')}>Train a look</button>
           </div>
-          <button className="btn ghost wide" onClick={() => go('/?tool=' + tool.id)}>
-            <Images size={16} /> View examples made with {tool.title} <ArrowUpRight size={15} />
+          <button className="btn ghost wide" onClick={() => go('/?tool=' + tool.id)} aria-label={'View examples made with ' + tool.title}>
+            <Images size={16} /> View examples <ArrowUpRight size={15} />
           </button>
           {!!examples.length && (
             <div className="side-box">
@@ -675,8 +675,8 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             <div><dt>Respect</dt><dd className="tnum">{post.respect + (respect[post.id] ? 1 : 0)}</dd></div>
             <div><dt>On board</dt><dd>{post.hoursAgo < 24 ? post.hoursAgo + ' hours' : Math.round(post.hoursAgo / 24) + ' days'}</dd></div>
           </dl>
-          <button className="btn mint big wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
-            <Repeat2 size={18} /> Recreate this look with {tool.title}
+          <button className="btn mint big wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate this look with ' + tool.title}>
+            <Repeat2 size={18} /> Recreate
           </button>
           <div className="post-btns">
             <button className={'btn ghost' + (respect[post.id] ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect[post.id]}>
@@ -685,7 +685,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             <button className="btn ghost" onClick={() => onSave(post.id)} aria-pressed={saved.includes(post.id)}>
               <Bookmark size={16} fill={saved.includes(post.id) ? 'currentColor' : 'none'} /> {saved.includes(post.id) ? 'Saved' : 'Save'}</button>
             {rated[post.id] != null && <button className="btn ghost" onClick={() => onFollow(post.photographer)} aria-pressed={following.includes(post.photographer)}>
-              {following.includes(post.photographer) ? 'Following' : 'Follow ' + post.photographer.split(' ')[0]}</button>}
+              {following.includes(post.photographer) ? 'Following' : 'Follow'}</button>}
           </div>
           <section className="how-made" aria-label="How this was made">
             <h3 className="side-h">How this was made</h3>
@@ -698,7 +698,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
                 <div><strong>3 · Result</strong><p>Published to {post.arena}, judged blind, recreated {post.recreated}×.</p></div></li>
             </ol>
             <button className="btn mint wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
-              Try {tool.title} on your photos <ArrowRight size={16} /></button>
+              Try it <ArrowRight size={16} /></button>
           </section>
           {posts.some(p => p.photographer === post.photographer && p.id !== post.id) && <>
             <h3 className="side-h">More from {post.photographer}</h3>
@@ -708,7 +708,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
                 <span className="rail-row-text"><strong>{p.title}</strong><small>{p.arena} · {p.toolName}</small></span>
                 <ChevronRight size={16} /></button>))}
             <button className="btn ghost wide" onClick={() => go('/photographer/' + encodeURIComponent(post.photographer))}>
-              {post.photographer}'s board profile</button>
+              View profile</button>
           </>}
           {!!trail.length && <>
             <h3 className="side-h">Recreated from this tool</h3>
@@ -783,7 +783,7 @@ function BoardsPage({posts}) {
         <section className="standings" aria-label={arena + ' standings'}>
           <div className="stand-head">
             <div><h2>{arena}</h2><p>Settles 7:00 PM · <span className="tnum">{cd}</span> left · scores decay hourly</p></div>
-            <button className="btn ghost" onClick={doTick}><Flame size={15} /> {tick ? `Judging tick ${tick} — tick again` : 'Simulate a judging tick'}</button>
+            <button className="btn ghost" onClick={doTick}><Flame size={15} /> {tick ? `Tick ${tick} · again` : 'Simulate tick'}</button>
           </div>
           {rows.map((p, i) => {
             const delta = deltas[p.id] || 0;
@@ -803,7 +803,7 @@ function BoardsPage({posts}) {
           })}
           <div className="newcomer-row"><Sparkles size={18} />
             <div><strong>Newcomer of the day</strong><p>First frame from a new photographer gets judged before the settle — no audience required.</p></div>
-            <button className="btn mint" onClick={() => go('/create')}>Claim the slot</button>
+            <button className="btn mint" onClick={() => go('/create')}>Claim slot</button>
           </div>
         </section>
         <aside className="rail">
@@ -853,7 +853,7 @@ function CreatePage({toast}) {
           <p>{slotsFor(toolById(shoot[1])).length > 1
             ? slotsFor(toolById(shoot[1])).length + ' shots, in order. We show each slot before you upload.'
             : 'One frame in. Finished frame out. Then it faces blind judging.'}</p></div>
-        <button className="btn mint big" onClick={() => go('/tool/' + shoot[1])}>Start with {toolById(shoot[1]).title} <ArrowRight size={17} /></button>
+        <button className="btn mint big" onClick={() => go('/tool/' + shoot[1])} aria-label={'Start with ' + toolById(shoot[1]).title}>Start <ArrowRight size={17} /></button>
       </div>
       <div className="sample-sets">
         <h2>Or start from a sample set</h2>
@@ -1001,7 +1001,7 @@ function HomeSections({posts}) {
       <div className="train">
         <div><h2>Your style, recreated by others.</h2>
           <p>Train a model on your portfolio. Every recreate credits you.</p>
-          <button className="btn mint" onClick={() => go('/styles')}>Browse creator styles <ArrowRight size={15} /></button></div>
+          <button className="btn mint" onClick={() => go('/styles')}>Browse styles <ArrowRight size={15} /></button></div>
         <div className="train-strip">
           {TOOLS.filter(t => t.kind === 'Photo Models' && t.creator !== 'AutoHDR').slice(0, 4).map(t => (
             <button key={t.id} onClick={() => go('/tool/' + t.id)} aria-label={t.title + ' by ' + t.creator}>
@@ -1099,8 +1099,8 @@ function Trailer({posts}) {
         </div>
       </div>
       <div className="trailer-cta">
-        <button className="btn mint" onClick={() => go('/create')}>Try it on your shoot</button>
-        <button className="btn ghost" onClick={() => go('/case-study')}>Read the case study</button>
+        <button className="btn mint" onClick={() => go('/create')}>Try it</button>
+        <button className="btn ghost" onClick={() => go('/case-study')}>Case study</button>
       </div>
     </section>
   );
@@ -1180,7 +1180,7 @@ function CaseStudyPage() {
           ['Pricing anxiety','Per-photo math as a calm instrument, first five free.']]
           .map(([k,v])=><div key={k}><strong>{k}</strong><span>{v}</span></div>)}
       </div>
-      <button className="btn ghost" onClick={()=>window.print()}>Print / save this case study as PDF</button>
+      <button className="btn ghost" onClick={()=>window.print()}>Save PDF</button>
       <div className="ed-frame"><Seam before={hero.before} after={hero.after} title="Twilight Golden" className="stage-seam" eager /></div>
       <h2>The problem</h2>
       <p>Creative engineers ship tools weekly and market them through influencers. A photographer lands cold, on a phone, mid-scroll. If they cannot tell what to upload — in order, including telling two window shots apart — the loop dies. And a feed of finished work only compounds if posting, judging and recreating feed each other.</p>
@@ -1202,7 +1202,7 @@ function CaseStudyPage() {
       <p>Real judging calibration, creator storefronts, per-arena settle notifications, and the FCP plugin surface sharing the same seam.</p>
       <div className="ed-cta">
         <button className="btn mint big" onClick={() => go('/')}>Judge a frame</button>
-        <button className="btn ghost big" onClick={() => go('/handover')}>Engineering handover</button>
+        <button className="btn ghost big" onClick={() => go('/handover')}>Handover</button>
       </div>
     </main>
   );
@@ -1293,7 +1293,7 @@ function YouPage({posts, rated, respect, saved, following}) {
             <PostCard key={p.id} post={p} rated={rated[p.id]} respect={respect[p.id]}
               onRate={() => {}} onRespect={() => {}} onShare={() => {}} />))}</div>
         : <div className="empty"><h2>No frames up yet.</h2><p>First frame today gets judged first. No followers needed.</p>
-            <button className="btn mint" onClick={() => go('/create')}>Claim the newcomer slot</button></div>}
+            <button className="btn mint" onClick={() => go('/create')}>Claim slot</button></div>}
       <div className="you-links">
         <button className="btn ghost" onClick={()=>go('/files')}><Folder size={16}/> My files</button>
         <button className="btn ghost" onClick={()=>go('/saved')}><Bookmark size={16}/> Saved ({saved.length})</button>
@@ -1375,7 +1375,7 @@ function TrailerPage({posts, startWalk}) {
   return (<main className="page"><header className="page-head"><h1>The loop, in 16 seconds.</h1>
     <p>Drag, judge blind, recreate, hold the board. Then drive it yourself.</p></header>
     <Trailer posts={posts}/>
-    <div className="ed-cta"><button className="btn mint big" onClick={startWalk}><Play size={16}/> Auto-drive walkthrough</button>
+    <div className="ed-cta"><button className="btn mint big" onClick={startWalk}><Play size={16}/> Walkthrough</button>
     <button className="btn ghost big" onClick={()=>go('/case-study')}>Case study</button></div></main>);
 }
 function Sheet({title, sub, onClose, children}) {
@@ -1407,7 +1407,7 @@ function SearchSheetBody({onClose}) {
     {tools.map(t=><button key={t.id} className="rail-row" onClick={()=>{onClose();go('/tool/'+t.id);}}>
       <span className="mini-thumb"><Photo img={t.poster} alt=""/></span>
       <span className="rail-row-text"><strong>{t.title}</strong><small>{t.kind} · by {t.creator}</small></span><ChevronRight size={16}/></button>)}
-    {!!q && !tools.length && <button className="btn ghost wide" onClick={()=>submit(q)}>Search frames for “{q}”</button>}
+    {!!q && !tools.length && <button className="btn ghost wide" onClick={()=>submit(q)}>Search frames</button>}
   </div>);
 }
 function InvitePage({toast}) {
@@ -1629,7 +1629,7 @@ export default function App() {
           {[['Board','/'],['Tools','/tools'],['Boards','/boards'],['Create','/create'],['Styles','/styles'],['Pricing','/pricing'],
             ['My files','/files'],['Saved','/saved'],['Your board','/you'],['Trailer','/trailer'],['Case study','/case-study'],['Handover','/handover'],['How it works','/how']]
             .map(([label,href])=><button key={href} onClick={()=>{setSheetKind('');go(href);}}>{label}<ChevronRight size={16}/></button>)}
-          <button onClick={startWalk}>Walkthrough — auto-drive<Play size={15}/></button>
+          <button onClick={startWalk}>Walkthrough<Play size={15}/></button>
           <a href="https://rahulraog.com" target="_blank" rel="noreferrer">Rahul's portfolio<ArrowUpRight size={15}/></a>
         </div></Sheet>}
       {sheetKind === 'notifs' && <Sheet title="Notifications" sub="Likes, saves, recreates and board moves." onClose={() => setSheetKind('')}>
