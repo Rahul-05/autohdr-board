@@ -72,7 +72,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
       if (es[0].isIntersecting && !swept.current) {
         swept.current = true; setSweeping(true);
         animateTo(12, 88, 1100, 'power3.inOut', () =>
-          animateTo(88, initial, 620, 'elastic.out(1, .72)', () => {
+          animateTo(88, initial, 480, 'back.out(1.25)', () => {
             setSweeping(false);
             // idle auto-demo: one gentle nudge if untouched
             setTimeout(() => { if (!drag.current && !touched.current && !reduced())
@@ -106,7 +106,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     clearTimeout(d.hold); setPeek(false); setActive(false);
     if (d.moved) {
       const target = Math.max(2, Math.min(98, posRef.current));
-      animateTo(posRef.current, target, 420, 'elastic.out(1, .68)');
+      animateTo(posRef.current, target, 420, 'back.out(1.3)');
       if (rateable && onRate) { navigator.vibrate?.(8); setLocked(k => k + 1); onRate(target); }
     }
   };
@@ -249,7 +249,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query}) {
   const feedFlip = useRef(null);
   useEffect(() => {
     if (feedFlip.current && !reduced()) {
-      Flip.from(feedFlip.current, {duration: .55, ease: 'power3.inOut', stagger: .025, absolute: true, scale: true,
+      Flip.from(feedFlip.current, {duration: .32, ease: 'power3.inOut', stagger: .025, absolute: true, scale: true,
         onEnter: els => gsap.fromTo(els, {opacity: 0, y: 24}, {opacity: 1, y: 0, duration: .45, stagger: .04}),
         onLeave: els => gsap.to(els, {opacity: 0, scale: .97, duration: .25})});
       feedFlip.current = null;
@@ -268,7 +268,6 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query}) {
   return (
     <main className="page board-page">
       <Hero posts={posts} />
-      <Ticker posts={posts} />
       <header className="board-head">
         <div>
           <h1>Hold the board.</h1>
@@ -529,7 +528,7 @@ function ToolPage({tool, posts, onPublish, toast, fromPost}) {
             <h2>Drop your shot here</h2>
             <p>{slots.length > 1 ? `Start with slot 1: ${slots[0].label.toLowerCase()}.` : 'One frame. See it finished before you pay.'}</p>
             <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} aria-label="Upload a photo" />
-            <button className="btn mint big magnetic" onClick={() => fileRef.current?.click()}>Choose a photo</button>
+            <button className="btn mint big" onClick={() => fileRef.current?.click()}>Choose a photo</button>
             <button className="btn ghost" onClick={sample}>No file handy? Use a sample shot</button>
             <small>Concept preview — your file never leaves this tab.</small>
           </div>
@@ -594,7 +593,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare}) {
             <div><dt>Respect</dt><dd className="tnum">{post.respect + (respect[post.id] ? 1 : 0)}</dd></div>
             <div><dt>On board</dt><dd>{post.hoursAgo < 24 ? post.hoursAgo + ' hours' : Math.round(post.hoursAgo / 24) + ' days'}</dd></div>
           </dl>
-          <button className="btn mint big wide magnetic" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
+          <button className="btn mint big wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
             <Repeat2 size={18} /> Recreate this look with {tool.title}
           </button>
           <div className="post-btns">
@@ -640,7 +639,7 @@ function BoardsPage({posts}) {
   useEffect(() => {
     rows.forEach((p, i) => { prevRank.current[p.id] = i; });
     if (flipState.current && !reduced()) {
-      Flip.from(flipState.current, {duration: .65, ease: 'power3.inOut', stagger: .03, absolute: true, nested: true});
+      Flip.from(flipState.current, {duration: .42, ease: 'power3.inOut', stagger: .03, absolute: true, nested: true});
       flipState.current = null;
     }
   }, [rows]);
@@ -767,8 +766,8 @@ function HouseParticles() {
     tl.fromTo(els,
       {left: i => points[i].sx + '%', top: i => points[i].sy + '%', opacity: 0, scale: .4},
       {left: i => points[i].x + '%', top: i => points[i].y + '%', opacity: 1, scale: 1,
-       duration: .85, ease: 'power3.inOut', stagger: {each: .006, from: 'random'}})
-      .to(els, {opacity: 0, scale: 1.6, duration: .45, ease: 'power2.out', stagger: {each: .004, from: 'center'}}, '+=0.18');
+       duration: .68, ease: 'power3.inOut', stagger: {each: .006, from: 'random'}})
+      .to(els, {opacity: 0, scale: 1.35, duration: .3, ease: 'power2.out', stagger: {each: .004, from: 'center'}}, '+=0.18');
     return () => { tl.kill(); removeEventListener('pointerdown', skip); };
   }, [points]);
   return <div ref={ref} className="house-particles" aria-hidden="true">
@@ -787,7 +786,7 @@ function Hero({posts}) {
   useEffect(() => {
     if (reduced() || !root.current) return;
     const ctx = gsap.context(() => {
-      gsap.from('.hero h1 .line-inner', {yPercent: 115, duration: .72, ease: 'power4.out', stagger: .09, delay: .4});
+      gsap.from('.hero h1 .line-inner', {yPercent: 115, duration: .64, ease: 'expo.out', stagger: .06, delay: .3});
       gsap.from('.hero-kicker, .hero-sub', {y: 18, opacity: 0, duration: .7, ease: 'power3.out', stagger: .1, delay: .75});
       gsap.from('.hero-upload', {y: 16, opacity: 0, duration: .55, ease: 'power3.out', delay: .8});
       gsap.from('.trust-row span', {y: 14, opacity: 0, duration: .55, ease: 'power3.out', stagger: .09, delay: 1.15});
@@ -808,7 +807,7 @@ function Hero({posts}) {
         <div className="hero-upload" onClick={() => go('/create')} role="button" tabIndex={0}
           onKeyDown={e => e.key === 'Enter' && go('/create')} aria-label="Drop bracketed photos here">
           <Upload size={19} /><span>Drop bracketed photos here<small>JPG, PNG or RAW · first 5 free · no card</small></span>
-          <span className="btn mint magnetic">Start editing</span>
+          <span className="btn mint">Start editing</span>
         </div>
         <div className="trust-row">
           <span><strong className="tnum"><Count value={25} />%</strong> of US listings</span>
@@ -848,7 +847,7 @@ function PricingCalc() {
       <div className="calc-out">
         <div><small>Per photo · {tier}</small><strong className="tnum">$<Count value={price} decimals={2} /></strong></div>
         <div><small>You pay</small><strong className="tnum mint">$<Count value={total} decimals={2} /></strong></div>
-        <button className="btn mint big magnetic" onClick={() => go('/create')}>Start with 5 free</button>
+        <button className="btn mint big" onClick={() => go('/create')}>Start with 5 free</button>
       </div>
       <div className="tier-pills">
         {[['Starter','$2.00','1–9'],['Pro','$1.75','10–49'],['Studio','$1.50','50+']].map(([n,pr,r]) => (
@@ -996,8 +995,12 @@ export default function App() {
         gsap.from(el, {y: 18, opacity: 0, duration: .55, ease: 'power3.out',
           scrollTrigger: {trigger: el, start: 'top 90%', once: true}});
       });
-      gsap.from('.featured-card', {y: 22, opacity: 0, duration: .6, ease: 'power3.out', stagger: .07,
+      gsap.from('.featured-card', {clipPath: 'inset(8% 4% 8% 4% round 20px)', opacity: 0, duration: .64, ease: 'power3.out', stagger: .045,
         scrollTrigger: {trigger: '.featured-grid', start: 'top 88%', once: true}});
+      gsap.utils.toArray('.frame-card').slice(0, 5).forEach((el, i) => {
+        gsap.from(el, {clipPath: 'inset(6% 3% 6% 3% round 20px)', opacity: 0, duration: .52, delay: i * .045, ease: 'power3.out',
+          scrollTrigger: {trigger: el, start: 'top 88%', once: true}});
+      });
       gsap.from('.page-head h1, .board-head h1', {y: 26, opacity: 0, duration: .8, ease: 'power4.out'});
     });
     return () => ctx.revert();
@@ -1005,14 +1008,6 @@ export default function App() {
   useEffect(() => { // magnetic buttons + card tilt/glow (desktop pointers only)
     if (reduced() || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
     const cleanups = [];
-    document.querySelectorAll('.magnetic').forEach(el => {
-      const xTo = gsap.quickTo(el, 'x', {duration: .35, ease: 'power3'}), yTo = gsap.quickTo(el, 'y', {duration: .35, ease: 'power3'});
-      const move = e => { const r = el.getBoundingClientRect();
-        xTo((e.clientX - r.left - r.width / 2) * .14); yTo((e.clientY - r.top - r.height / 2) * .2); };
-      const leave = () => gsap.to(el, {x: 0, y: 0, duration: .45, ease: 'power3.out'});
-      el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave);
-      cleanups.push(() => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); });
-    });
     document.querySelectorAll('.tool-card, .featured-card, .shoot-card').forEach(el => {
       const move = e => { const r = el.getBoundingClientRect();
         const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
