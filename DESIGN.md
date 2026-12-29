@@ -30,3 +30,14 @@ Mobile: full-bleed 4:5 frames, bottom nav, affiliate face room top-right
 - Spacing reflex (24b): layout tuned by eye for frames, not a 4px grid.
 Fixed from audits: tokenized colors, transform-only processing seam,
 overflow-x clip, muted autoplay, pure black/white removed.
+
+## Studio motion system (06-studio-motion.md, applied Dec 29)
+Tokens verbatim: ease-out (.23,1,.32,1), ease-inout (.77,0,.175,1), drawer
+(.32,.72,0,1), snappy (.2,.8,.2,1); press 120 / micro 160 / UI 220 / exit 160 /
+sheet 380 / page 320 / reveal 640 / hero+sweep 1100 cap; stagger 45ms max 5.
+One hero motion per screen; frequency decides duration; interruptible or it
+doesn't ship; mask don't fade; exit faster than enter; origin-aware sheets;
+seam + calculator as Teenage-Engineering instruments (ticks, mono readouts,
+one mint accent); transform/opacity/clip-path only; reduced-motion designed.
+Banned and removed: seam texture/checker, marquee ticker, magnetic utility
+buttons, card tilt, random parallax, fade-up-everything, elastic layout bounce.
