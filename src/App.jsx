@@ -1,7 +1,8 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bell, Bookmark, Camera, Check, ChevronRight, Clock3, Crown, Flame, Folder, Heart, Home, Images, Layers, Menu, Pause, Play, Plus, Repeat2, Search, Share2, SlidersHorizontal, Sparkles, Star, Timer, Trophy, Upload, User, Wand2, X} from 'lucide-react';
+import {ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bell, Bookmark, Camera, Check, ChevronRight, Clock3, Crown, Flame, Folder, Heart, Home, Images, Layers, Menu, Pause, Play, Plus, Repeat2, Search, Share2, SlidersHorizontal, Sparkles, Star, Timer, Trophy, Tag, Upload, Wand2, X} from 'lucide-react';
 import data from './data.json';
 import gsap from 'gsap';
+import qrcode from 'qrcode-generator';
 import {ScrollTrigger} from 'gsap/ScrollTrigger';
 import {Flip} from 'gsap/Flip';
 gsap.registerPlugin(ScrollTrigger, Flip);
@@ -15,10 +16,15 @@ const store = {
   set(k, v) { try { localStorage.setItem('board-' + k, JSON.stringify(v)); } catch {} }
 };
 function useRoute() {
-  const [hash, setHash] = useState(location.hash || '#/');
-  useEffect(() => { const f = () => { setHash(location.hash || '#/'); window.scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const initial = () => {
+    if (location.hash) return location.hash;
+    try { return localStorage.getItem('board-entered') === '1' ? '#/' : '#/review'; } catch { return '#/review'; }
+  };
+  const [hash, setHash] = useState(initial);
+  useEffect(() => { const f = () => { setHash(location.hash || initial()); window.scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   return hash.replace(/^#/, '');
 }
+const enterApp = () => { try { localStorage.setItem('board-entered', '1'); } catch {} go('/'); };
 export const go = p => { location.hash = '#' + p; }; // instant route change: view-transition morph ghosted (double-render) in QA
 function useCountdown() {
   const [label, setLabel] = useState('');
@@ -51,7 +57,7 @@ const Photo = React.memo(function Photo({img, alt = '', className = '', eager = 
 });
 
 /* ---------- The Seam: sweep / drag / peek / rate ---------- */
-function Seam({before, after, title, rateable = false, onRate, initial = 50, eager = false, children, className = ''}) {
+function Seam({before, after, title, rateable = false, onRate, initial = 50, eager = false, introSweep = false, children, className = ''}) {
   const [pos, setPos] = useState(initial);
   const [peek, setPeek] = useState(false);
   const [active, setActive] = useState(false);
@@ -80,7 +86,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
   }, []);
   useEffect(() => () => { cancelAnimationFrame(rafRef.current); tween.current?.kill(); }, []);
   useEffect(() => {
-    const el = box.current; if (!el || reduced()) return;
+    const el = box.current; if (!el || !introSweep || reduced()) return;
     const io = new IntersectionObserver(es => {
       if (es[0].isIntersecting && !swept.current) {
         swept.current = true; setSweeping(true);
@@ -89,27 +95,35 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
       }
     }, {threshold: .45});
     io.observe(el); return () => io.disconnect();
-  }, [animateTo, initial]);
+  }, [animateTo, initial, introSweep]);
   const pct = e => { const r = box.current.getBoundingClientRect(); const raw = (e.clientX - r.left) / r.width * 100;
     return raw < 2 ? 2 + (raw - 2) * .22 : raw > 98 ? 98 + (raw - 98) * .22 : raw; };
   const down = e => {
     if (drag.current) return; // second finger never hijacks the gesture
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault(); touched.current = true; tween.current?.kill(); setSweeping(false);
+    touched.current = true;
     drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, type: e.pointerType};
-    try { box.current.setPointerCapture(e.pointerId); } catch {}
-    if (e.pointerType === 'mouse') { drag.current.moved = true; setActive(true); setTarget(pct(e)); }
-    drag.current.hold = setTimeout(() => { if (drag.current && !drag.current.moved) setPeek(true); }, 220);
+    if (e.pointerType === 'mouse') {
+      e.preventDefault(); tween.current?.kill(); setSweeping(false);
+      try { box.current.setPointerCapture(e.pointerId); } catch {}
+      drag.current.moved = true; setActive(true); setTarget(pct(e));
+    }
+    // Touch/pen: do NOT preventDefault or capture yet. touch-action:pan-y lets
+    // the browser own vertical scroll; we only claim the gesture after clear
+    // horizontal intent in move(). Hold-to-peek still arms if finger stays.
+    drag.current.hold = setTimeout(() => { if (drag.current && !drag.current.moved) setPeek(true); }, 260);
   };
   const move = e => {
     const d = drag.current; if (!d || e.pointerId !== d.id) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.moved) {
-      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { // vertical intent: hand back to scroll
+      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { // vertical wins: browser scrolls, we let go
         clearTimeout(d.hold); drag.current = null; setPeek(false); return;
       }
-      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) { // clear horizontal intent only
         d.moved = true; clearTimeout(d.hold); setPeek(false); setActive(true);
+        tween.current?.kill(); setSweeping(false);
+        try { box.current.setPointerCapture(e.pointerId); } catch {}
       } else return;
     }
     e.preventDefault(); setTarget(pct(e));
@@ -121,7 +135,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
       let target = Math.max(2, Math.min(98, targetRef.current));
       if (Math.abs(target - 50) < 1.6) target = 50; // subtle centre snap
       animateTo(posRef.current, target, 380, 'power3.out');
-      if (rate && rateable && onRate) { navigator.vibrate?.(6); setLocked(k => k + 1); onRate(target); }
+      if (rate && rateable && onRate) { navigator.vibrate?.(6); setLocked(k => k + 1); setTimeout(() => setLocked(0), 780); onRate(target); }
     }
   };
   const key = e => {
@@ -158,6 +172,23 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
   );
 }
 
+function ShareQr({url}) {
+  const modules = useMemo(() => {
+    try {
+      const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      const n = qr.getModuleCount(), cells = [];
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) cells.push([c, r]);
+      return {n, cells};
+    } catch { return null; }
+  }, [url]);
+  if (!modules) return null;
+  const {n, cells} = modules;
+  return (
+    <svg className="share-qr-real" viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label="QR code linking to this frame">
+      <rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#f1fbff" rx="2" />
+      {cells.map(([c, r], i) => <rect key={i} x={c} y={r} width="1.02" height="1.02" fill="#07181c" />)}
+    </svg>);
+}
 function Avatar({name, size = 34}) {
   const initials = name.split(' ').map(w => w[0]).slice(0, 2).join('');
   const hue = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
@@ -256,7 +287,7 @@ function Rail({posts, rated}) {
   );
 }
 
-function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, saved, onSave, following, startWalk}) {
+function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, saved, onSave, following, startWalk, tourHint}) {
   const arenas = ['All boards', ...new Set(posts.map(p => p.arena))];
   const [arena, setArena] = useState('All boards');
   const [room, setRoom] = useState('All rooms');
@@ -298,7 +329,7 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
     <main className="page board-page">
       <Hero posts={posts} />
       <p className="orient"><strong>The Board is AutoHDR's live feed as a competition.</strong> Drag a seam to judge blind, recreate what beats you, hold your city's board tonight. No sign-up.
-        <button className="orient-tour" onClick={startWalk}><Play size={14} fill="currentColor" /> Tour</button></p>
+        <button className={'orient-tour' + (tourHint ? ' hint' : '')} onClick={startWalk} aria-label="Take the guided tour"><Play size={14} fill="currentColor" /> {tourHint ? 'New here? Tour' : 'Tour'}</button></p>
       <div className="feed-tabs" role="tablist" aria-label="Feed">
         {[['foryou','For you'],['following','Following'],['leaders','Leaders']].map(([k,label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''}
@@ -874,7 +905,7 @@ function Ticker({posts}) {
     {row.map((t, i) => <span key={i}><span className="live-dot" />{t}</span>)}</div></div>;
 }
 function Hero({posts}) {
-  const heroTool = toolById('model-twilight-golden');
+  const heroTool = toolById('preset-melt-blue-hour');
   const p = {before: heroTool.before, after: heroTool.after, arena: 'Austin · Twilight'};
   const root = useRef(null);
   const [seen] = useState(() => { try { return sessionStorage.getItem('board-hero-seen') === '1'; } catch { return false; } });
@@ -916,9 +947,9 @@ function Hero({posts}) {
         </div>
       </div>
       <div className="hero-frame">
-        <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager />
+        <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager introSweep />
         {!seen && <div className="bloom-intro" aria-hidden="true" />}
-        <p className="hero-cap">Twilight Golden, raw to finished. The board below is judged blind.</p>
+        <p className="hero-cap">Melt Blue Hour, daylight to dusk in one drag. The board below is judged blind.</p>
       </div>
     </section>
   );
@@ -1424,6 +1455,48 @@ function InvitePage({toast}) {
       <span><strong>3</strong>You both get 25 credits</span><span><strong>4</strong>Someone holds the board</span></div>
     <div className="ed-cta"><button className="btn ghost" onClick={()=>go('/')}>Back to the board</button></div></main>);
 }
+/* ---------- Reviewer landing: one screen, Bloom identity, app one tap away ---------- */
+function ReviewLanding({startWalk}) {
+  const heroTool = toolById('preset-melt-blue-hour');
+  const entries = [
+    ['Watch trailer', '16 seconds, the whole loop', () => go('/trailer'), Play],
+    ['Walkthrough', 'The prototype drives itself', startWalk, Sparkles],
+    ['Case study', 'Problem, research, decisions', () => go('/case-study'), Layers],
+    ['Handover', 'Tokens, components, data model', () => go('/handover'), Folder],
+  ];
+  return (
+    <main className="landing">
+      <header className="landing-top">
+        <span className="wordmark">AutoHDR<span className="wm-seam" /> <em>The Board</em></span>
+        <span className="landing-badge">UI/UX bounty entry</span>
+      </header>
+      <div className="landing-grid">
+        <section className="landing-copy">
+          <h1>Edit the shoot.<br />Hold the board.</h1>
+          <p>A feed photographers can hold: blind judging by dragging the raw-to-edit seam,
+            city boards that settle nightly, and light that spills from the seam — the Exposure Bloom.
+            Built for phone and desktop. Drag the frame.</p>
+          <button className="btn mint big landing-open" onClick={enterApp}>
+            Open prototype <ArrowRight size={18} /></button>
+          <small className="landing-note">Works signed-out, mobile + desktop. Frames simulated in-browser, nothing uploads.</small>
+          <div className="landing-entries">
+            {entries.map(([label, sub, fn, Icon]) => (
+              <button key={label} className="landing-entry" onClick={fn}>
+                <Icon size={19} /><span><strong>{label}</strong><small>{sub}</small></span>
+                <ChevronRight size={16} /></button>))}
+            <a className="landing-entry" href="https://rahulraog.com" target="_blank" rel="noreferrer">
+              <ArrowUpRight size={19} /><span><strong>Portfolio / resume</strong><small>Rahul Rao Gannamaneni</small></span>
+              <ChevronRight size={16} /></a>
+          </div>
+        </section>
+        <section className="landing-frame" aria-label="Drag the seam">
+          <Seam before={heroTool.before} after={heroTool.after} title="Melt Blue Hour, daylight to dusk"
+            className="hero-seam landing-seam" eager introSweep />
+          <p className="hero-cap">Melt Blue Hour — daylight to dusk in one drag. Release is the verdict.</p>
+        </section>
+      </div>
+    </main>);
+}
 /* ---------- Shell ---------- */
 export default function App() {
   const route = useRoute();
@@ -1480,14 +1553,9 @@ export default function App() {
   const [readNotifs, setReadNotifs] = useState(() => store.get('notifs-read', false));
   const [activity, setActivity] = useState('');
   const [walk, setWalk] = useState(false);
-  const startWalk = useCallback(() => { setSheetKind(''); setWalk(true); }, []);
-  const closeWalk = useCallback(() => { setWalk(false); try { localStorage.setItem('board-walkthrough-done', '1'); } catch {} }, []);
-  useEffect(() => {
-    let done = false; try { done = localStorage.getItem('board-walkthrough-done') === '1'; } catch {}
-    if (done || (location.hash && location.hash !== '#/')) return;
-    const id = setTimeout(() => setWalk(true), 1600);
-    return () => clearTimeout(id);
-  }, []);
+  const [tourHint, setTourHint] = useState(() => { try { return localStorage.getItem('board-walkthrough-done') !== '1'; } catch { return true; } });
+  const startWalk = useCallback(() => { setSheetKind(''); setTourHint(false); setWalk(true); }, []);
+  const closeWalk = useCallback(() => { setWalk(false); setTourHint(false); try { localStorage.setItem('board-walkthrough-done', '1'); } catch {} }, []);
   const [celebrate, setCelebrate] = useState(0);
   useEffect(() => { // choreographed page enter, no ghost double-render
     if (reduced()) return;
@@ -1550,55 +1618,58 @@ export default function App() {
   const query = new URLSearchParams(qs || '');
   const parts = path.split('/').filter(Boolean);
   let page, active = 'board';
-  if (parts[0] === 'tools') { page = <ToolsPage />; active = 'tools'; }
+  const isLanding = parts[0] === 'review';
+  if (isLanding) { page = <ReviewLanding startWalk={startWalk} />; active = 'more'; }
+  else if (parts[0] === 'tools') { page = <ToolsPage />; active = 'tools'; }
   else if (parts[0] === 'tool') { page = <ToolPage tool={toolById(parts[1])} posts={posts} onPublish={onPublish} toast={toast} fromPost={query.get('from')} saved={saved} onSave={onSave} />; active = 'tools'; }
   else if (parts[0] === 'post') {
     const post = posts.find(p => p.id === parts[1]) || posts[0];
     page = <PostPage post={post} posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} shared={query.get('shared')} saved={saved} onSave={onSave} following={following} onFollow={onFollow} />; active = 'board';
   }
-  else if (parts[0] === 'styles') { page = <StylesPage />; active = 'styles'; }
+  else if (parts[0] === 'styles') { page = <StylesPage />; active = 'tools'; }
   else if (parts[0] === 'pricing') { page = <PricingPage />; active = 'pricing'; }
   else if (parts[0] === 'photographer') { page = <ProfilePage name={decodeURIComponent(parts[1] || '')} posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} saved={saved} onSave={onSave} following={following} onFollow={onFollow} />; active = 'board'; }
   else if (parts[0] === 'boards') { page = <BoardsPage posts={posts} />; active = 'boards'; }
   else if (parts[0] === 'create') { page = <CreatePage toast={toast} />; active = 'create'; }
   else if (parts[0] === 'case-study') { page = <CaseStudyPage />; active = 'more'; }
   else if (parts[0] === 'handover') { page = <HandoverPage />; active = 'more'; }
-  else if (parts[0] === 'train') { page = <TrainPage />; active = 'styles'; }
+  else if (parts[0] === 'train') { page = <TrainPage />; active = 'tools'; }
   else if (parts[0] === 'how') { page = <HowPage />; active = 'more'; }
-  else if (parts[0] === 'you') { page = <YouPage posts={posts} rated={rated} respect={respect} saved={saved} following={following} />; active = 'you'; }
-  else if (parts[0] === 'saved') { page = <SavedPage posts={posts} saved={saved} onSave={onSave} />; active = 'you'; }
-  else if (parts[0] === 'files') { page = <FilesPage posts={posts} folder={parts[1]} />; active = 'you'; }
-  else if (parts[0] === 'invite') { page = <InvitePage toast={toast} />; active = 'you'; }
+  else if (parts[0] === 'you') { page = <YouPage posts={posts} rated={rated} respect={respect} saved={saved} following={following} />; active = 'more'; }
+  else if (parts[0] === 'saved') { page = <SavedPage posts={posts} saved={saved} onSave={onSave} />; active = 'more'; }
+  else if (parts[0] === 'files') { page = <FilesPage posts={posts} folder={parts[1]} />; active = 'more'; }
+  else if (parts[0] === 'invite') { page = <InvitePage toast={toast} />; active = 'more'; }
   else if (parts[0] === 'trailer') { page = <TrailerPage posts={posts} startWalk={startWalk} />; active = 'more'; }
   else if (parts[0] === 'search') { page = <SearchPage posts={posts} query={query} />; active = 'tools'; }
-  else page = <BoardPage posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} query={query} saved={saved} onSave={onSave} following={following} startWalk={startWalk} />;
+  else page = <BoardPage posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} query={query} saved={saved} onSave={onSave} following={following} startWalk={startWalk} tourHint={tourHint} />;
 
-  const nav = [['board', '/', Home, 'Board'], ['tools', '/tools', Wand2, 'Tools'], ['create', '/create', Plus, 'Create'], ['boards', '/boards', Trophy, 'Boards'], ['you', '/you', User, 'You']];
+  const routeKey = parts[0] || 'board';
+  const nav = [['board', '/', Home, 'Board'], ['tools', '/tools', Wand2, 'Tools'], ['create', '/create', Plus, 'Create'], ['boards', '/boards', Trophy, 'Boards'], ['pricing', '/pricing', Tag, 'Pricing'], ['more', '/you', Menu, 'More']];
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to frames</a>
-      <header className="topbar">
+      {!isLanding && <header className="topbar">
         <button className="wordmark" onClick={() => go('/')} aria-label="AutoHDR The Board home">
           AutoHDR<span className="wm-seam" /> <em>The Board</em>
         </button>
         <nav className="topnav" aria-label="Primary">
-          {nav.filter(([k]) => k !== 'you').map(([k, href, Icon, label]) => (
-            <button key={k} className={active === k ? 'on' : ''} onClick={() => go(href)} aria-current={active === k ? 'page' : undefined}>{label}</button>
+          {[['board', '/', 'Board'], ['tools', '/tools', 'Tools'], ['create', '/create', 'Create'], ['boards', '/boards', 'Boards'], ['pricing', '/pricing', 'Pricing']].map(([k, href, label]) => (
+            <button key={k} className={routeKey === k ? 'on' : ''} onClick={() => go(href)} aria-current={routeKey === k ? 'page' : undefined}>{label}</button>
           ))}
         </nav>
         <nav className="topnav extra" aria-label="More">
-          <button className={active === 'styles' ? 'on' : ''} onClick={() => go('/styles')}>Styles</button>
-          <button className={active === 'pricing' ? 'on' : ''} onClick={() => go('/pricing')}>Pricing</button>
+          <button className={routeKey === 'styles' ? 'on' : ''} onClick={() => go('/styles')} aria-current={routeKey === 'styles' ? 'page' : undefined}>Styles</button>
+          <button className={routeKey === 'case-study' ? 'on' : ''} onClick={() => go('/case-study')} aria-current={routeKey === 'case-study' ? 'page' : undefined}>Case study</button>
         </nav>
         <button className="btn ghost walk-btn" onClick={startWalk}><Play size={15} fill="currentColor"/> Tour</button>
-        <button className="icon-btn" onClick={() => setSheetKind('search')} aria-label="Search"><Search size={19}/></button>
-        <button className="icon-btn bell" onClick={() => setSheetKind('notifs')} aria-label="Notifications">
-          <Bell size={19}/>{!readNotifs && <span className="bell-dot"/>}</button>
-        <button className="icon-btn" onClick={() => setSheetKind('menu')} aria-label="Menu"><Menu size={20}/></button>
+        <button className="icon-btn labelled" onClick={() => setSheetKind('search')} aria-label="Search"><Search size={18}/><span>Search</span></button>
+        <button className="icon-btn labelled bell" onClick={() => setSheetKind('notifs')} aria-label="Notifications">
+          <Bell size={18}/><span>Alerts</span>{!readNotifs && <span className="bell-dot"/>}</button>
+        <button className="icon-btn labelled" onClick={() => setSheetKind('menu')} aria-label="Menu"><Menu size={19}/><span>Menu</span></button>
         <button className="btn mint top-cta" onClick={() => go('/create')}><Camera size={16} /> Put a frame up</button>
-      </header>
+      </header>}
       <div id="main">{page}</div>
-      <footer className="footer">
+      {!isLanding && <footer className="footer">
         <p><strong>AutoHDR · The Board</strong> — drag the seam, release to rate, recreate what beats you.</p>
         <nav className="footer-links" aria-label="More">
           <button onClick={startWalk}>Walkthrough</button>
@@ -1613,22 +1684,26 @@ export default function App() {
           <button onClick={() => go('/saved')}>Saved</button>
           <button onClick={() => go('/files')}>My files</button>
           <button onClick={() => go('/invite')}>Invite a rival</button>
+          <button onClick={() => go('/review')}>Reviewer landing</button>
           <a className="footer-ext" href="https://rahulraog.com" target="_blank" rel="noreferrer">Rahul's portfolio ↗</a>
         </nav>
         <p className="footer-fine">Built for the AutoHDR UI/UX bounty. Frames simulated with the starter kit, edits run in-browser, nothing uploads. Researched the ranked entries, then built the clarity layer and the Bloom on top.</p>
-      </footer>
+      </footer>}
       <Walkthrough open={walk} onClose={closeWalk} />
-      <nav className="bottomnav" aria-label="Primary mobile">
+      {!isLanding && <nav className="bottomnav" aria-label="Primary mobile">
         {nav.map(([k, href, Icon, label]) => (
-          <button key={k} className={active === k ? 'on' : ''} onClick={() => go(href)} aria-current={active === k ? 'page' : undefined}>
+          <button key={k} className={active === k ? 'on' : ''} aria-current={active === k ? 'page' : undefined}
+            onClick={() => k === 'more' ? setSheetKind('menu') : go(href)}>
             <Icon size={21} /><span>{label}</span></button>
         ))}
-      </nav>
+      </nav>}
       {sheetKind === 'menu' && <Sheet title="Menu" sub={`You · Austin, TX · ${CREDITS} credits`} onClose={() => setSheetKind('')}>
-        <div className="menu-list">
+        <div className="menu-list menu-grid">
           {[['Board','/'],['Tools','/tools'],['Boards','/boards'],['Create','/create'],['Styles','/styles'],['Pricing','/pricing'],
-            ['My files','/files'],['Saved','/saved'],['Your board','/you'],['Trailer','/trailer'],['Case study','/case-study'],['Handover','/handover'],['How it works','/how']]
-            .map(([label,href])=><button key={href} onClick={()=>{setSheetKind('');go(href);}}>{label}<ChevronRight size={16}/></button>)}
+            ['My files','/files'],['Saved','/saved'],['Your board','/you'],['Trailer','/trailer'],['Case study','/case-study'],['Handover','/handover'],['How it works','/how'],['Train a look','/train'],['Invite a rival','/invite'],['Reviewer landing','/review']]
+            .map(([label,href])=>{ const here = (href === '/' ? routeKey === 'board' : routeKey === href.slice(1));
+              return <button key={href} className={here ? 'on' : ''} aria-current={here ? 'page' : undefined}
+                onClick={()=>{setSheetKind('');go(href);}}>{label}<ChevronRight size={16}/></button>; })}
           <button onClick={startWalk}>Walkthrough<Play size={15}/></button>
           <a href="https://rahulraog.com" target="_blank" rel="noreferrer">Rahul's portfolio<ArrowUpRight size={15}/></a>
         </div></Sheet>}
@@ -1660,7 +1735,8 @@ export default function App() {
       {sharePost && <Sheet title="Share this frame" sub="Whoever opens it can judge blind, then recreate the look." onClose={() => setSharePost(null)}>
         <div className="share-card"><Photo img={sharePost.after} alt={sharePost.title}/>
           <div><strong>{sharePost.title}</strong><small>{sharePost.arena} · made with {sharePost.toolName}</small>
-          <span className="share-qr" aria-hidden="true">{Array.from({length:49}).map((_,i)=><i key={i} className={(i*7+sharePost.title.length)%3?'':'on'}/>)}</span></div></div>
+          <ShareQr url={location.origin + location.pathname + '#/post/' + sharePost.id + '?shared=1'} />
+          <small className="qr-note">Scan to open this frame</small></div></div>
         <div className="sheet-actions">
           <button className="btn ghost" onClick={async()=>{const url=location.origin+location.pathname+'#/post/'+sharePost.id+'?shared=1';
             try{await navigator.clipboard.writeText(url);toast('Link copied.');}catch{toast(url);}}}>Copy link</button>
