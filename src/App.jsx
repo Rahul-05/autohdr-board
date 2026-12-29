@@ -228,7 +228,6 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
       <span className="seam-tag right">EDITED</span>
       {peek && <span className="peek-tag">Holding the raw</span>}
       {hint && !hintGone && !active && <span className="seam-hint" aria-hidden="true">Drag to compare</span>}
-      {active && <span className="seam-ev tnum" aria-hidden="true">EV {((pos - 50) / 25).toFixed(1)} · windows held</span>}
       {children}
     </div>
   );

@@ -780,8 +780,6 @@ section,main,.page-head,.board-head,.featured-head,.calc,.trailer,.slots,.standi
  radial-gradient(300px 105% at var(--seam-x,50%) 50%,rgba(241,251,255,.34),rgba(150,239,254,.30) 30%,rgba(48,212,241,.16) 52%,transparent 76%)}
 .seam.active .seam-bloom,.seam.sweeping .seam-bloom{opacity:1}
 .bloom-pulse{width:190px;height:190px}
-.seam-ev{position:absolute;top:11px;left:50%;transform:translateX(-50%);z-index:6;background:rgba(3,14,17,.88);
- border:1px solid rgba(150,239,254,.4);color:var(--pale);font-size:11.5px;font-weight:750;padding:5px 10px;border-radius:99px;pointer-events:none;white-space:nowrap}
 .frame-top{right:12px}
 .glass-pill{font-size:12px;padding:6px 10px}
 /* header icon buttons + tour always visible */
