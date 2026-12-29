@@ -535,12 +535,11 @@ function BoardsPage({posts}) {
   const [tick, setTick] = useState(0);
   const cd = useCountdown();
   const rows = useMemo(() => {
-    const base = posts.filter(p => p.arena === arena);
-    const pool = base.length >= 4 ? base : [...base, ...posts.filter(p => p.arena !== arena).slice(0, 6 - base.length)];
+    const pool = posts.filter(p => p.arena === arena);
     return pool.map((p, i) => ({...p, live: p.score + Math.sin(tick * 1.7 + i * 2.3) * .04}))
-      .sort((a, b) => b.live - a.live).slice(0, 6);
+      .sort((a, b) => b.live - a.live);
   }, [posts, arena, tick]);
-  const youAt = 3;
+  const youAt = 2;
   return (
     <main className="page">
       <header className="page-head">
