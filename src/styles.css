@@ -1111,3 +1111,68 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
  .landing-entry small{font-size:11.5px}
 }
 @media(max-width:380px){.landing{padding-left:15px;padding-right:15px}.landing-copy h1{font-size:34px}}
+
+/* ===== v3.4: logo lockup, Bloom only while dragging, product/submission split, real media, load choreography ===== */
+/* Logo: full wordmark, never clipped; mobile = AutoHDR only, no orphan seam bar */
+.wordmark{flex:none;white-space:nowrap;overflow:visible;color:var(--ink);line-height:1;min-height:44px;padding:6px 2px}
+.wm-seam{flex:none}
+@media(max-width:720px){
+ .wordmark{font-size:17.5px;gap:0;margin-right:auto}
+ .wordmark em,.wordmark .wm-seam{display:none}
+ .topbar{gap:6px}
+}
+@media(max-width:380px){.wordmark{font-size:16.5px}}
+.submission-bar .sub-open{margin-left:auto;min-height:44px;white-space:nowrap}
+@media(max-width:720px){.submission-bar .sub-open{padding:10px 14px;font-size:14px}}
+/* Bloom: resting seam is a clean thin line, photo true colour.
+   Light appears only while dragging / sweeping / peeking / hover / keyboard focus,
+   release pulse, then fades out. */
+.seam-bloom{opacity:0;transition:opacity 240ms var(--ease-out)}
+.seam.active .seam-bloom,.seam.sweeping .seam-bloom{opacity:1}
+.seam.peeking .seam-bloom{opacity:.55}
+.seam:focus-visible .seam-bloom{opacity:.85}
+@media(hover:hover) and (pointer:fine){.seam:hover .seam-bloom{opacity:.8}}
+.seam-line{box-shadow:0 0 6px var(--mint-55),0 0 2px rgba(3,15,18,.8);transition:box-shadow 240ms var(--ease-out)}
+.seam.active .seam-line,.seam.sweeping .seam-line{box-shadow:0 0 34px rgba(48,212,241,1),0 0 10px rgba(241,251,255,.95),0 0 3px #fff}
+.seam-handle{box-shadow:0 6px 20px rgba(0,0,0,.5),0 0 0 1px rgba(48,212,241,.25);transition:transform 180ms var(--ease-pop),box-shadow 240ms var(--ease-out)}
+.seam.active .seam-handle,.seam.sweeping .seam-handle{box-shadow:0 6px 22px rgba(0,0,0,.55),0 0 30px rgba(48,212,241,.75)}
+.seam-raw .sharp,.seam-raw .ph,.seam>.photo .sharp,.seam>.photo .ph{filter:none}
+.seam-raw .raw-look .sharp,.seam-raw .raw-look .ph{filter:saturate(.52) brightness(.8) contrast(.94)}
+@media(prefers-reduced-motion:reduce){.seam-bloom{opacity:0}.seam.active .seam-bloom{opacity:.5}}
+/* Tour hint: first visit only, dismissible, never permanent chrome */
+.tour-hint{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.tour-dismiss{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);color:var(--muted);
+ display:inline-flex;align-items:center;justify-content:center;flex:none}
+/* Walkthrough ring sits outside the target; finger never covers small-target text */
+.walk-ring{background:transparent}
+.walk-ring.small .walk-finger{top:auto;left:auto;right:-8px;bottom:-14px;transform:none;animation:none;width:22px;height:22px}
+/* Real media: poster first, clip fades in over it, progress hairline */
+.autovideo{position:absolute;inset:0;overflow:hidden;background:var(--teal)}
+.autovideo .photo{position:absolute;inset:0}
+.autovideo video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.av-badge{position:absolute;left:10px;bottom:10px;z-index:3;display:inline-flex;align-items:center;gap:5px;
+ background:rgba(3,14,17,.88);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:99px;
+ padding:5px 10px;font-size:11px;font-weight:850;letter-spacing:.08em;pointer-events:none}
+.av-progress{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(241,251,255,.22);z-index:4;pointer-events:none}
+.av-progress i{display:block;height:100%;background:var(--mint);box-shadow:0 0 10px var(--mint-60);transition:width 240ms linear}
+.tool-thumb .autovideo,.featured-card .autovideo,.six-card .autovideo{border-radius:inherit}
+.film-frame{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:16/10;background:var(--teal);
+ box-shadow:0 30px 70px var(--shadow-50)}
+.film-frame .frame-top{position:absolute;top:14px;left:14px;right:14px;z-index:5;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.post-film{aspect-ratio:16/10}
+.video-stage .autovideo{border-radius:inherit}
+.video-stage .video-cap{z-index:5;pointer-events:none}
+/* Trailer player: real file, native scrubber/mute/fullscreen */
+.trailer-player{margin:0 0 34px}
+.trailer-player video{width:100%;aspect-ratio:16/9;display:block;border-radius:22px;background:#000;
+ box-shadow:0 34px 80px var(--shadow-50);object-fit:cover}
+.trailer-player.portrait video{aspect-ratio:9/16;max-height:78dvh;margin:0 auto;width:auto;max-width:100%}
+.trailer-chapters{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.trailer-meta{color:var(--faint);font-size:13.5px;line-height:1.55;margin:10px 0 0}
+/* Cinematic stills: slow Ken Burns on hero/landing seam (both layers in sync, alignment kept),
+   subtle grain+vignette. Content is interactive immediately; this is decoration only. */
+@keyframes kenburns{from{transform:scale(1.01) translateY(0)}to{transform:scale(1.07) translateY(-1.2%)}}
+.hero-seam .seam-img img,.landing-seam .seam-img img{animation:kenburns 18s var(--ease-inout) infinite alternate;will-change:transform}
+.hero-seam::after,.landing-seam::after,.film-frame::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+ background:radial-gradient(120% 90% at 50% 42%,transparent 62%,rgba(2,8,10,.34) 100%)}
+@media(prefers-reduced-motion:reduce){.hero-seam .seam-img img,.landing-seam .seam-img img{animation:none}}

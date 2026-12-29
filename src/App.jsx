@@ -56,6 +56,43 @@ const Photo = React.memo(function Photo({img, alt = '', className = '', eager = 
   );
 });
 
+/* ---------- AutoVideo: poster first, real clip only in view ---------- */
+const saveData = () => { try { return !!navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType || ''); } catch { return false; } };
+const videoSrcFor = tool => tool && tool.kind.startsWith('Video') ? 'media/video/' + tool.id + '.mp4' : null;
+function AutoVideo({src, poster, title = '', className = '', progress = false, controls = false, onTime}) {
+  const box = useRef(null), vid = useRef(null);
+  const [live, setLive] = useState(false); const [prog, setProg] = useState(0); const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const io = new IntersectionObserver(es => {
+      const v = vid.current; if (!v) return;
+      if (es[0].isIntersecting) {
+        if (!reduced() && !saveData()) { setLive(true); requestAnimationFrame(() => v.play?.().catch(() => {})); }
+      } else v.pause?.();
+    }, {threshold: .35});
+    io.observe(el); return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={box} className={'autovideo ' + className}>
+      <Photo img={poster} alt={title} />
+      <video ref={vid} src={live ? src : undefined} poster={poster?.src} muted loop playsInline
+        preload="none" controls={controls} aria-label={title}
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onTimeUpdate={e => { const v = e.currentTarget; if (v.duration) setProg(v.currentTime / v.duration); onTime && onTime(v.currentTime, v.duration); }} />
+      {!playing && <span className="av-badge" aria-hidden="true"><Play size={13} fill="currentColor" /> Film</span>}
+      {progress && <span className="av-progress" aria-hidden="true"><i style={{width: (prog * 100) + '%'}} /></span>}
+    </div>);
+}
+const filmPost = (id, toolId, title, photographer, city, arena, category, score, judges, respect, recreated, hoursAgo, exif, note) => {
+  const t = toolById(toolId);
+  return {id, film: true, title, photographer, city, arena, category, toolId, toolName: t.title,
+    score, judges, respect, recreated, hoursAgo, before: t.before || t.inputs?.[0] || t.poster, after: t.poster, exif, note};
+};
+const FILM_POSTS = [
+  filmPost('post-film-five', 'clip-five-shot-sunlit-architecture-montage', 'Five shots, sunlit', 'Maren Cole', 'Austin, TX', 'Austin · Twilight', 'Twilight', 4.91, 154, 681, 47, 3, 'five frames · in order', 'Shot the slots in order. The film cut itself.'),
+  filmPost('post-film-vice', 'film-vice-city', 'Arrival, vertical', 'Jonah Fields', 'Miami, FL', 'Miami · Exteriors', 'Exteriors', 4.86, 121, 402, 31, 7, 'whole shoot · 9:16', 'One shoot in, a tour that fits the feed.'),
+];
+
 /* ---------- The Seam: sweep / drag / peek / rate ---------- */
 function Seam({before, after, title, rateable = false, onRate, initial = 50, eager = false, introSweep = false, children, className = ''}) {
   const [pos, setPos] = useState(initial);
@@ -90,8 +127,8 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     const io = new IntersectionObserver(es => {
       if (es[0].isIntersecting && !swept.current) {
         swept.current = true; setSweeping(true);
-        animateTo(30, 72, 900, 'sine.inOut', () =>
-          animateTo(72, initial, 520, 'power3.out', () => setSweeping(false)));
+        animateTo(30, 72, 620, 'sine.inOut', () =>
+          animateTo(72, initial, 380, 'power3.out', () => setSweeping(false)));
       }
     }, {threshold: .45});
     io.observe(el); return () => io.disconnect();
@@ -143,12 +180,12 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
     if (e.key === 'ArrowLeft') p = Math.max(2, p - step);
     else if (e.key === 'ArrowRight') p = Math.min(98, p + step);
     else if (e.key === 'Home') p = 2; else if (e.key === 'End') p = 98; else return;
-    e.preventDefault(); animateTo(posRef.current, p, 220, 'power3.out');
+    e.preventDefault(); setActive(true); clearTimeout(drag.current?.keyT); const t=setTimeout(()=>setActive(false),420); drag.current={keyT:t}; animateTo(posRef.current, p, 220, 'power3.out');
     if (rateable && onRate) onRate(p);
   };
   const shown = peek ? 100 : pos;
   return (
-    <div ref={box} style={{'--seam-x': shown + '%'}} className={'seam ' + className + (active ? ' active' : '') + (sweeping ? ' sweeping' : '')}
+    <div ref={box} style={{'--seam-x': shown + '%'}} className={'seam ' + className + (active ? ' active' : '') + (sweeping ? ' sweeping' : '') + (peek ? ' peeking' : '')}
       onPointerDown={down} onPointerMove={move} onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)}
       onContextMenu={e => e.preventDefault()} onDragStart={e => e.preventDefault()}
       role="slider" tabIndex={0} aria-label={(title || 'Before and after') + ' — drag to compare, hold to see the raw' + (rateable ? ', release to rate' : '')}
@@ -217,13 +254,21 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
   const revealed = rated != null;
   return (
     <article className="frame-card">
-      <Seam before={post.before} after={post.after} title={post.title} rateable eager={eager}
-        initial={revealed ? rated : 50} onRate={p => onRate(post.id, Math.round(p))} className="frame-seam">
-        <div className="frame-top">
-          <span className="glass-pill"><Crown size={13} /> {post.arena}</span>
-          <span className="glass-pill dim">{post.hoursAgo < 24 ? post.hoursAgo + 'h' : Math.round(post.hoursAgo / 24) + 'd'} on the board</span>
-        </div>
-      </Seam>
+      {post.film
+        ? <div className="film-frame">
+            <AutoVideo src={videoSrcFor(tool)} poster={post.after} title={post.title + ' film'} progress />
+            <div className="frame-top">
+              <span className="glass-pill"><Crown size={13} /> {post.arena}</span>
+              <span className="glass-pill dim">{post.hoursAgo}h on the board</span>
+            </div>
+          </div>
+        : <Seam before={post.before} after={post.after} title={post.title} rateable eager={eager}
+            initial={revealed ? rated : 50} onRate={p => onRate(post.id, Math.round(p))} className="frame-seam">
+            <div className="frame-top">
+              <span className="glass-pill"><Crown size={13} /> {post.arena}</span>
+              <span className="glass-pill dim">{post.hoursAgo < 24 ? post.hoursAgo + 'h' : Math.round(post.hoursAgo / 24) + 'd'} on the board</span>
+            </div>
+          </Seam>}
       <div className="frame-meta">
         <button className="who" onClick={() => go('/post/' + post.id)} aria-label={'Open ' + post.title}>
           <Avatar name={revealed ? post.photographer : '?'} />
@@ -244,7 +289,7 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
         <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect} aria-label="Respect this frame" title="Respect">
           <Heart size={16} fill={respect ? 'currentColor' : 'none'} /> <span className="act-word">Respect</span> <Count value={post.respect + (respect ? 1 : 0)} />
         </button>
-        <button className="act icon-act" onClick={e => { const seam = e.currentTarget.closest('.frame-card')?.querySelector('.seam'); seam?.scrollIntoView({block:'center',behavior:'smooth'}); seam?.focus({preventScroll:true}); }} aria-label="Rate by dragging the seam" title="Rate"><Star size={16} /> <span className="act-word">Rate</span></button>
+        <button className="act icon-act" onClick={e => { if (post.film) { go('/post/' + post.id); return; } const seam = e.currentTarget.closest('.frame-card')?.querySelector('.seam'); seam?.scrollIntoView({block:'center',behavior:'smooth'}); seam?.focus({preventScroll:true}); }} aria-label="Rate by dragging the seam" title="Rate"><Star size={16} /> <span className="act-word">Rate</span></button>
         <button className={'act icon-act' + (saved ? ' on-save' : '')} onClick={() => onSave && onSave(post.id)} aria-pressed={!!saved} aria-label={saved ? 'Saved' : 'Save frame'} title={saved ? 'Saved' : 'Save'}><Bookmark size={16} fill={saved ? 'currentColor' : 'none'} /> <span className="act-word">Save</span></button>
         <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame" title="Open"><Images size={16} /> <span className="act-word">Open</span></button>
         <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame" title="Share"><Share2 size={16} /> <span className="act-word">Share</span></button>
@@ -287,7 +332,7 @@ function Rail({posts, rated}) {
   );
 }
 
-function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, saved, onSave, following, startWalk, tourHint}) {
+function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, saved, onSave, following, startWalk, tourHint, dismissTour}) {
   const arenas = ['All boards', ...new Set(posts.map(p => p.arena))];
   const [arena, setArena] = useState('All boards');
   const [room, setRoom] = useState('All rooms');
@@ -329,7 +374,8 @@ function BoardPage({posts, rated, respect, onRate, onRespect, onShare, query, sa
     <main className="page board-page">
       <Hero posts={posts} />
       <p className="orient"><strong>The Board is AutoHDR's live feed as a competition.</strong> Drag a seam to judge blind, recreate what beats you, hold your city's board tonight. No sign-up.
-        <button className={'orient-tour' + (tourHint ? ' hint' : '')} onClick={startWalk} aria-label="Take the guided tour"><Play size={14} fill="currentColor" /> {tourHint ? 'New here? Tour' : 'Tour'}</button></p>
+        {tourHint && <span className="tour-hint"><button className="orient-tour hint" onClick={startWalk} aria-label="Take the guided tour"><Play size={14} fill="currentColor" /> New here? Tour</button>
+          <button className="tour-dismiss" onClick={dismissTour} aria-label="Dismiss tour hint"><X size={14} /></button></span>}</p>
       <div className="feed-tabs" role="tablist" aria-label="Feed">
         {[['foryou','For you'],['following','Following'],['leaders','Leaders']].map(([k,label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''}
@@ -418,7 +464,7 @@ function FeaturedTools() {
       <div className="featured-grid">
         {FEATURED.map(id => { const t = toolById(id); return (
           <button key={id} className="featured-card" onClick={() => go('/tool/' + id)}>
-            <Photo img={t.poster} alt={t.title + ' example'} />
+            {videoSrcFor(t) ? <AutoVideo src={videoSrcFor(t)} poster={t.poster} title={t.title + ' film'} /> : <Photo img={t.poster} alt={t.title + ' example'} />}
             <span className="featured-meta"><small>{t.kind}</small><strong>{t.title}</strong>
               <span>by {t.creator} · ★ {t.rating.toFixed(1)}</span></span>
           </button>); })}
@@ -449,7 +495,7 @@ function ToolsPage() {
             ['preset-skyfall','Sky swap'],['model-staging','Staging'],['clip-five-shot-sunlit-architecture-montage','Five-shot film']]
             .map(([id,label]) => { const t = toolById(id); return (
               <button key={id} className="six-card" onClick={() => go('/tool/' + id)}>
-                <Photo img={t.poster} alt={label + ' example'} />
+                {videoSrcFor(t) ? <AutoVideo src={videoSrcFor(t)} poster={t.poster} title={label + ' film'} /> : <Photo img={t.poster} alt={label + ' example'} />}
                 <span>{label}<small>Try it →</small></span>
               </button>); })}
         </div>
@@ -459,7 +505,7 @@ function ToolsPage() {
       <div className="tool-grid">
         {list.map(t => (
           <button key={t.id} className="tool-card" onClick={() => go('/tool/' + t.id)}>
-            <span className="tool-thumb"><Photo img={t.poster} alt={t.title + ' example'} />
+            <span className="tool-thumb">{videoSrcFor(t) ? <AutoVideo src={videoSrcFor(t)} poster={t.poster} title={t.title + ' film'} /> : <Photo img={t.poster} alt={t.title + ' example'} />}
               <span className="tool-kind">{t.kind.replace('Photo ', '').replace('Video ', '')}</span></span>
             <span className="tool-body">
               <strong>{t.title}</strong>
@@ -523,8 +569,7 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
   const slots = slotsFor(tool);
   const examples = posts.filter(p => p.toolId === tool.id);
   const isVideo = tool.kind.startsWith('Video');
-  const videoSrc = tool.id === 'clip-five-shot-sunlit-architecture-montage' ? 'media/five-shot.mp4'
-    : tool.id === 'film-vice-city' ? 'media/vice-city.mp4' : null;
+  const videoSrc = videoSrcFor(tool);
   const words = tool.kind === 'Photo Presets' ? ['Reading the sky…', 'Relighting the exterior…', 'Holding the windows…', 'Balancing blue hour…']
     : isVideo ? ['Matching your shots to the cut…', 'Timing the moves…', 'Grading every frame…', 'Rendering the moment…']
     : ['Blending brackets…', 'Pulling windows…', 'Straightening verticals…', 'Balancing color…'];
@@ -576,13 +621,10 @@ function ToolPage({tool, posts, onPublish, toast, fromPost, saved, onSave}) {
             )}
             {stage === 'example' && videoSrc && (
               <div className="stage-frame video-stage">
-                {playing
-                  ? <video src={videoSrc} poster={tool.poster?.src} autoPlay muted controls playsInline className="stage-video" />
-                  : <button className="video-poster" onClick={() => setPlaying(true)} aria-label={'Play ' + tool.title + ' example'}>
-                      <Photo img={tool.poster} alt={tool.title + ' example frame'} className="stage-photo" eager />
-                      <span className="play-btn"><Play size={26} fill="currentColor" /></span>
-                      <span className="video-cap">Creator's example — tap to play. Your shots below, in this order.</span>
-                    </button>}
+                <AutoVideo src={videoSrc} poster={tool.poster} title={tool.title + ' example film'} progress controls
+                  onTime={tool.id === 'clip-five-shot-sunlit-architecture-montage'
+                    ? (t, d) => { if (d) setSlotIdx(Math.min(4, Math.floor(t / d * 5))); } : undefined} />
+                <span className="video-cap">Creator's example, playing muted. Your shots below, in this order.</span>
               </div>
             )}
             {stage === 'example' && !videoSrc && (
@@ -666,7 +708,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
   const tool = toolById(post.toolId);
   const more = posts.filter(p => p.id !== post.id && (p.photographer === post.photographer || p.toolId === post.toolId)).slice(0, 4);
   const trail = posts.filter(p => p.toolId === post.toolId && p.id !== post.id).slice(0, 4);
-  const [mode, setMode] = useState('seam');
+  const [mode, setMode] = useState(post.film ? 'film' : 'seam');
   const [flick, setFlick] = useState(false);
   useEffect(()=>{ if(mode!=='flicker'||reduced()) return; const id=setInterval(()=>setFlick(f=>!f),900); return ()=>clearInterval(id); },[mode]);
   return (
@@ -675,6 +717,8 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
       {shared && <p className="orient"><strong>A friend shared this frame.</strong> Drag the seam to judge it blind, then recreate the look on your own shoot — no sign-up.</p>}
       <div className="post-layout">
         <section>
+          {mode === 'film' && post.film && <div className="film-frame post-film">
+            <AutoVideo src={videoSrcFor(tool)} poster={post.after} title={post.title + ' film'} progress controls /></div>}
           {mode === 'seam' && <Seam before={post.before} after={post.after} title={post.title} rateable className="post-seam" eager
             initial={rated[post.id] ?? 50} onRate={p => onRate(post.id, Math.round(p))} />}
           {mode === 'side' && <div className="side-compare">
@@ -683,7 +727,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
           {mode === 'flicker' && <div className="flicker post-seam"><Photo img={flick ? post.before : post.after} alt={flick?'Raw':'Edited'} eager/>
             <span className="seam-tag left">{flick?'RAW':'EDITED'}</span></div>}
           <div className="compare-modes" role="group" aria-label="Compare mode">
-            {[['seam','Seam'],['side','Side by side'],['flicker','Flicker A/B']].map(([k,label])=>(
+            {[...(post.film ? [['film','Film']] : []),['seam','Seam'],['side','Side by side'],['flicker','Flicker A/B']].map(([k,label])=>(
               <button key={k} className={'chip small'+(mode===k?' on':'')} aria-pressed={mode===k} onClick={()=>setMode(k)}>{label}</button>))}
           </div>
           <p className="drag-hint">Drag to judge · release to rate · hold to hold the raw</p>
@@ -948,7 +992,6 @@ function Hero({posts}) {
       </div>
       <div className="hero-frame">
         <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager introSweep />
-        {!seen && <div className="bloom-intro" aria-hidden="true" />}
         <p className="hero-cap">Melt Blue Hour, daylight to dusk in one drag. The board below is judged blind.</p>
       </div>
     </section>
@@ -1022,7 +1065,6 @@ function HomeSections({posts}) {
         <div className="trail top-trail">{top.map(p=>(
           <button key={p.id} onClick={()=>go('/post/'+p.id)} aria-label={p.title}><Photo img={p.after} alt={p.title}/><small>{p.score.toFixed(2)} · {p.arena.split(' · ')[0]}</small></button>))}</div>
       </section>
-      <Trailer posts={posts} />
       <FeaturedTools />
       <div className="how-strip" aria-label="How it works">
         {['Upload brackets', 'We blend + correct', 'Drag the seam', 'Deliver, then compete'].map((t, i) => (
@@ -1120,10 +1162,10 @@ function Trailer({posts}) {
   const post = posts[i % posts.length];
   return (
     <section className="trailer" ref={box} aria-label="Demo reel">
-      <div className="trailer-head"><h2>16 seconds. The whole loop.</h2>
+      <div className="trailer-head"><h2>The loop, frame by frame.</h2>
         <button className="btn ghost" onClick={() => setPlaying(p => !p)} aria-pressed={playing}>{playing ? 'Pause' : 'Play'} reel</button></div>
       <div className="trailer-stage" onPointerDown={()=>setPlaying(false)}>
-        <Seam key={post.id + i} before={post.before} after={post.after} title={post.title} className="trailer-seam" />
+        <Seam key={post.id + i} before={post.before} after={post.after} title={post.title} className="trailer-seam" introSweep />
         <div className="trailer-cap" key={i}><strong>{scenes[i][0]}</strong><span>{scenes[i][1]}</span></div>
         <div className="trailer-progress" aria-hidden="true">
           {scenes.map((_, d) => <span key={d} className={d === i ? 'on' : d < i ? 'done' : ''} />)}
@@ -1159,9 +1201,10 @@ function Walkthrough({open, onClose}) {
       const el = document.querySelector(st.sel);
       if (!el) { if (tries++ < 12) timer.current = setTimeout(place, 180); return; }
       el.scrollIntoView({block:'center', behavior: reduced() ? 'auto' : 'smooth'});
-      timer.current = setTimeout(() => { const r = el.getBoundingClientRect();
-        setRect({top: Math.max(70, r.top - 8), left: Math.max(8, r.left - 8),
-          width: Math.min(innerWidth - 16, r.width + 16), height: r.height + 16}); }, reduced() ? 0 : 460);
+      timer.current = setTimeout(() => { const r = el.getBoundingClientRect(); const pad = 10;
+        const left = Math.max(6, r.left - pad), top = Math.max(64, r.top - pad);
+        setRect({top, left, small: r.height < 90,
+          width: Math.min(innerWidth - left - 6, r.width + pad * 2), height: r.height + pad * 2}); }, reduced() ? 0 : 460);
     };
     const id = setTimeout(place, 120);
     addEventListener('resize', place);
@@ -1176,7 +1219,7 @@ function Walkthrough({open, onClose}) {
   const last = step === WALK_STEPS.length - 1;
   return (
     <div className="walk" role="dialog" aria-modal="false" aria-label="Walkthrough">
-      {rect && <div className="walk-ring" style={rect} aria-hidden="true">
+      {rect && <div className={'walk-ring' + (rect.small ? ' small' : '')} style={{top: rect.top, left: rect.left, width: rect.width, height: rect.height}} aria-hidden="true">
         <span className="walk-finger" /></div>}
       <div className="walk-card">
         <div className="walk-progress" aria-hidden="true">{WALK_STEPS.map((_, d) => <span key={d} className={d < step ? 'done' : d === step ? 'on' : ''} />)}</div>
@@ -1402,9 +1445,30 @@ function FilesPage({posts, folder}) {
         <span className="rail-row-text"><strong>{name}</strong><small>{n} photos</small></span><ChevronRight size={17}/></button>))}
     <div className="ed-cta"><button className="btn mint" onClick={()=>go('/create')}><Plus size={16}/> New shoot</button></div></main>);
 }
+function TrailerPlayer() {
+  const vid = useRef(null);
+  const [portrait, setPortrait] = useState(() => matchMedia('(max-aspect-ratio: 3/4)').matches);
+  useEffect(() => { const mq = matchMedia('(max-aspect-ratio: 3/4)'); const f = () => setPortrait(mq.matches);
+    mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
+  const chapters = [['Edit the shoot', 0], ['Five shots, one film', 3], ['Judge blind', 6], ['Day to dusk', 9], ['Recreate', 12], ['Hold the board', 15]];
+  return (
+    <section className={'trailer-player' + (portrait ? ' portrait' : '')} aria-label="Trailer video">
+      <video ref={vid} key={portrait ? '9x16' : '16x9'} controls playsInline preload="metadata"
+        poster={portrait ? 'media/trailer-poster-9x16.jpg' : 'media/trailer-poster.jpg'}
+        src={portrait ? 'media/trailer-9x16.mp4' : 'media/trailer-16x9.mp4'}>
+        <track kind="captions" src="media/trailer.vtt" srcLang="en" label="English" default />
+      </video>
+      <div className="trailer-chapters" role="group" aria-label="Trailer chapters">
+        {chapters.map(([label, t]) => <button key={label} className="chip small"
+          onClick={() => { if (vid.current) { vid.current.currentTime = t; vid.current.play?.().catch(() => {}); } }}>{label}</button>)}
+      </div>
+      <p className="trailer-meta">Real cut from starter media · {portrait ? '9:16 for your phone' : '16:9 for desktop'} · captions burned in + sidecar · scrub, mute, fullscreen in the player.</p>
+    </section>);
+}
 function TrailerPage({posts, startWalk}) {
-  return (<main className="page"><header className="page-head"><h1>The loop, in 16 seconds.</h1>
+  return (<main className="page"><header className="page-head"><h1>The loop, in 18 seconds.</h1>
     <p>Drag, judge blind, recreate, hold the board. Then drive it yourself.</p></header>
+    <TrailerPlayer />
     <Trailer posts={posts}/>
     <div className="ed-cta"><button className="btn mint big" onClick={startWalk}><Play size={16}/> Walkthrough</button>
     <button className="btn ghost big" onClick={()=>go('/case-study')}>Case study</button></div></main>);
@@ -1459,7 +1523,7 @@ function InvitePage({toast}) {
 function ReviewLanding({startWalk}) {
   const heroTool = toolById('preset-melt-blue-hour');
   const entries = [
-    ['Watch trailer', '16 seconds, the whole loop', () => go('/trailer'), Play],
+    ['Watch trailer', '18-second real cut, phone + desktop', () => go('/trailer'), Play],
     ['Walkthrough', 'The prototype drives itself', startWalk, Sparkles],
     ['Case study', 'Problem, research, decisions', () => go('/case-study'), Layers],
     ['Handover', 'Tokens, components, data model', () => go('/handover'), Folder],
@@ -1500,7 +1564,7 @@ function ReviewLanding({startWalk}) {
 /* ---------- Shell ---------- */
 export default function App() {
   const route = useRoute();
-  const [posts, setPosts] = useState(() => [...store.get('published', []), ...POSTS0]);
+  const [posts, setPosts] = useState(() => [...store.get('published', []), ...POSTS0.slice(0, 3), FILM_POSTS[0], ...POSTS0.slice(3, 9), FILM_POSTS[1], ...POSTS0.slice(9)]);
   const [rated, setRated] = useState(() => store.get('rated', {}));
   const [respect, setRespect] = useState(() => store.get('respect', {}));
   const [toastMsg, setToastMsg] = useState('');
@@ -1556,6 +1620,7 @@ export default function App() {
   const [tourHint, setTourHint] = useState(() => { try { return localStorage.getItem('board-walkthrough-done') !== '1'; } catch { return true; } });
   const startWalk = useCallback(() => { setSheetKind(''); setTourHint(false); setWalk(true); }, []);
   const closeWalk = useCallback(() => { setWalk(false); setTourHint(false); try { localStorage.setItem('board-walkthrough-done', '1'); } catch {} }, []);
+  const dismissTour = useCallback(() => { setTourHint(false); try { localStorage.setItem('board-walkthrough-done', '1'); } catch {} }, []);
   const [celebrate, setCelebrate] = useState(0);
   useEffect(() => { // choreographed page enter, no ghost double-render
     if (reduced()) return;
@@ -1619,6 +1684,7 @@ export default function App() {
   const parts = path.split('/').filter(Boolean);
   let page, active = 'board';
   const isLanding = parts[0] === 'review';
+  const isSubmission = ['review', 'case-study', 'handover', 'trailer'].includes(parts[0]);
   if (isLanding) { page = <ReviewLanding startWalk={startWalk} />; active = 'more'; }
   else if (parts[0] === 'tools') { page = <ToolsPage />; active = 'tools'; }
   else if (parts[0] === 'tool') { page = <ToolPage tool={toolById(parts[1])} posts={posts} onPublish={onPublish} toast={toast} fromPost={query.get('from')} saved={saved} onSave={onSave} />; active = 'tools'; }
@@ -1641,14 +1707,25 @@ export default function App() {
   else if (parts[0] === 'invite') { page = <InvitePage toast={toast} />; active = 'more'; }
   else if (parts[0] === 'trailer') { page = <TrailerPage posts={posts} startWalk={startWalk} />; active = 'more'; }
   else if (parts[0] === 'search') { page = <SearchPage posts={posts} query={query} />; active = 'tools'; }
-  else page = <BoardPage posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} query={query} saved={saved} onSave={onSave} following={following} startWalk={startWalk} tourHint={tourHint} />;
+  else page = <BoardPage posts={posts} rated={rated} respect={respect} onRate={onRate} onRespect={onRespect} onShare={onShare} query={query} saved={saved} onSave={onSave} following={following} startWalk={startWalk} tourHint={tourHint} dismissTour={dismissTour} />;
 
   const routeKey = parts[0] || 'board';
   const nav = [['board', '/', Home, 'Board'], ['tools', '/tools', Wand2, 'Tools'], ['create', '/create', Plus, 'Create'], ['boards', '/boards', Trophy, 'Boards'], ['pricing', '/pricing', Tag, 'Pricing'], ['more', '/you', Menu, 'More']];
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to frames</a>
-      {!isLanding && <header className="topbar">
+      {isSubmission && !isLanding && <header className="topbar submission-bar">
+        <button className="wordmark" onClick={() => go('/review')} aria-label="Back to reviewer landing">
+          AutoHDR<span className="wm-seam" /> <em>The Board</em>
+        </button>
+        <nav className="topnav" aria-label="Submission">
+          {[['review', '/review', 'Landing'], ['trailer', '/trailer', 'Trailer'], ['case-study', '/case-study', 'Case study'], ['handover', '/handover', 'Handover']].map(([k, href, label]) => (
+            <button key={k} className={routeKey === k ? 'on' : ''} onClick={() => go(href)} aria-current={routeKey === k ? 'page' : undefined}>{label}</button>
+          ))}
+        </nav>
+        <button className="btn mint sub-open" onClick={enterApp}>Open prototype <ArrowRight size={15} /></button>
+      </header>}
+      {!isSubmission && <header className="topbar">
         <button className="wordmark" onClick={() => go('/')} aria-label="AutoHDR The Board home">
           AutoHDR<span className="wm-seam" /> <em>The Board</em>
         </button>
@@ -1659,9 +1736,7 @@ export default function App() {
         </nav>
         <nav className="topnav extra" aria-label="More">
           <button className={routeKey === 'styles' ? 'on' : ''} onClick={() => go('/styles')} aria-current={routeKey === 'styles' ? 'page' : undefined}>Styles</button>
-          <button className={routeKey === 'case-study' ? 'on' : ''} onClick={() => go('/case-study')} aria-current={routeKey === 'case-study' ? 'page' : undefined}>Case study</button>
         </nav>
-        <button className="btn ghost walk-btn" onClick={startWalk}><Play size={15} fill="currentColor"/> Tour</button>
         <button className="icon-btn labelled" onClick={() => setSheetKind('search')} aria-label="Search"><Search size={18}/><span>Search</span></button>
         <button className="icon-btn labelled bell" onClick={() => setSheetKind('notifs')} aria-label="Notifications">
           <Bell size={18}/><span>Alerts</span>{!readNotifs && <span className="bell-dot"/>}</button>
@@ -1669,28 +1744,22 @@ export default function App() {
         <button className="btn mint top-cta" onClick={() => go('/create')}><Camera size={16} /> Put a frame up</button>
       </header>}
       <div id="main">{page}</div>
-      {!isLanding && <footer className="footer">
+      {!isSubmission && <footer className="footer">
         <p><strong>AutoHDR · The Board</strong> — drag the seam, release to rate, recreate what beats you.</p>
         <nav className="footer-links" aria-label="More">
-          <button onClick={startWalk}>Walkthrough</button>
           <button onClick={() => go('/how')}>How it works</button>
           <button onClick={() => go('/train')}>Train your style</button>
           <button onClick={() => go('/search')}>Search</button>
           <button onClick={() => go('/you')}>Your board</button>
-          <button onClick={() => go('/case-study')}>Case study</button>
-          <button onClick={() => go('/handover')}>Handover</button>
           <button onClick={() => go('/pricing')}>Pricing</button>
-          <button onClick={() => go('/trailer')}>Trailer</button>
           <button onClick={() => go('/saved')}>Saved</button>
           <button onClick={() => go('/files')}>My files</button>
           <button onClick={() => go('/invite')}>Invite a rival</button>
-          <button onClick={() => go('/review')}>Reviewer landing</button>
-          <a className="footer-ext" href="https://rahulraog.com" target="_blank" rel="noreferrer">Rahul's portfolio ↗</a>
         </nav>
-        <p className="footer-fine">Built for the AutoHDR UI/UX bounty. Frames simulated with the starter kit, edits run in-browser, nothing uploads. Researched the ranked entries, then built the clarity layer and the Bloom on top.</p>
+        <p className="footer-fine">Boards settle at 7 PM. Scores decay nightly, holders defend, and a newcomer can take a board tonight.</p>
       </footer>}
       <Walkthrough open={walk} onClose={closeWalk} />
-      {!isLanding && <nav className="bottomnav" aria-label="Primary mobile">
+      {!isSubmission && <nav className="bottomnav" aria-label="Primary mobile">
         {nav.map(([k, href, Icon, label]) => (
           <button key={k} className={active === k ? 'on' : ''} aria-current={active === k ? 'page' : undefined}
             onClick={() => k === 'more' ? setSheetKind('menu') : go(href)}>
@@ -1700,12 +1769,10 @@ export default function App() {
       {sheetKind === 'menu' && <Sheet title="Menu" sub={`You · Austin, TX · ${CREDITS} credits`} onClose={() => setSheetKind('')}>
         <div className="menu-list menu-grid">
           {[['Board','/'],['Tools','/tools'],['Boards','/boards'],['Create','/create'],['Styles','/styles'],['Pricing','/pricing'],
-            ['My files','/files'],['Saved','/saved'],['Your board','/you'],['Trailer','/trailer'],['Case study','/case-study'],['Handover','/handover'],['How it works','/how'],['Train a look','/train'],['Invite a rival','/invite'],['Reviewer landing','/review']]
+            ['My files','/files'],['Saved','/saved'],['Your board','/you'],['How it works','/how'],['Train a look','/train'],['Invite a rival','/invite']]
             .map(([label,href])=>{ const here = (href === '/' ? routeKey === 'board' : routeKey === href.slice(1));
               return <button key={href} className={here ? 'on' : ''} aria-current={here ? 'page' : undefined}
                 onClick={()=>{setSheetKind('');go(href);}}>{label}<ChevronRight size={16}/></button>; })}
-          <button onClick={startWalk}>Walkthrough<Play size={15}/></button>
-          <a href="https://rahulraog.com" target="_blank" rel="noreferrer">Rahul's portfolio<ArrowUpRight size={15}/></a>
         </div></Sheet>}
       {sheetKind === 'notifs' && <Sheet title="Notifications" sub="Likes, saves, recreates and board moves." onClose={() => setSheetKind('')}>
         <div className="notif-list">
@@ -1726,7 +1793,7 @@ export default function App() {
         </div></Sheet>}
       {sheetKind === 'search' && <Sheet title="Search AutoHDR" sub="Tools, frames, photographers, boards." onClose={() => setSheetKind('')}>
         <SearchSheetBody onClose={() => setSheetKind('')} /></Sheet>}
-      {sheetKind === 'shortcuts' && <Sheet title="Keyboard shortcuts" sub="For judges on a laptop." onClose={() => setSheetKind('')}>
+      {sheetKind === 'shortcuts' && <Sheet title="Keyboard shortcuts" sub="Move faster around the board." onClose={() => setSheetKind('')}>
         <div className="shortcut-list">
           {[['1 / 2 / 3 / 4','Board · Tools · Boards · Create'],['⌘K','Search'],['← →','Move a focused seam (Shift = bigger step)'],
             ['Home / End','Seam to raw / edited'],['?','This overlay'],['Esc','Close sheet']].map(([k,v])=>(
