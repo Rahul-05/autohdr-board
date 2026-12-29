@@ -635,17 +635,33 @@ function Processing({words, onDone}) {
   );
 }
 
+function ProofBar({mode, setMode, film}) {
+  const opts = [...(film ? [['film','Film']] : []), ['seam','Seam'], ['shot','As shot'], ['finished','Finished'], ['alt','Another look']];
+  return <div className="proof-bar" role="group" aria-label="Proof view">
+    <span className="proof-label">Proof</span>
+    {opts.map(([k,label]) => <button key={k} className={'chip small' + (mode===k?' on':'')}
+      aria-pressed={mode===k} onClick={()=>setMode(k)}>{label}</button>)}
+  </div>;
+}
+function ProofStill({img, tag, alt}) {
+  return <div className="proof-still stage-seam"><Photo img={img} alt={alt} eager />
+    <span className="seam-tag left">{tag}</span></div>;
+}
+
 function ToolPage({tool, posts, onPublish, fromPost, saved, onSave}) {
   const [stage, setStage] = useState('example'); // example | processing | result
   const [userImg, setUserImg] = useState(null);
   const [slotIdx, setSlotIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [fileError, setFileError] = useState('');
+  const [proof, setProof] = useState(null);
   const fileRef = useRef(null);
   const slots = slotsFor(tool);
   const examples = posts.filter(p => p.toolId === tool.id);
   const isVideo = tool.kind.startsWith('Video');
   const videoSrc = videoSrcFor(tool);
+  const proofMode = proof || (videoSrc ? 'film' : 'seam');
+  const altImg = examples.find(p => p.after && p.after !== tool.after)?.after || tool.poster;
   const words = tool.kind === 'Photo Presets' ? ['Reading the sky…', 'Relighting the exterior…', 'Holding the windows…', 'Balancing blue hour…']
     : isVideo ? ['Matching your shots to the cut…', 'Timing the moves…', 'Grading every frame…', 'Rendering the moment…']
     : ['Blending brackets…', 'Pulling windows…', 'Straightening verticals…', 'Balancing color…'];
@@ -694,7 +710,7 @@ function ToolPage({tool, posts, onPublish, fromPost, saved, onSave}) {
                 </div>
               </>
             )}
-            {stage === 'example' && videoSrc && (
+            {stage === 'example' && proofMode === 'film' && videoSrc && (
               <div className="stage-frame video-stage">
                 <AutoVideo src={videoSrc} poster={tool.poster} title={tool.title + ' example film'} progress controls
                   onTime={tool.id === 'clip-five-shot-sunlit-architecture-montage'
@@ -702,9 +718,13 @@ function ToolPage({tool, posts, onPublish, fromPost, saved, onSave}) {
                 <span className="video-cap">Creator's example, playing muted. Your shots below, in this order.</span>
               </div>
             )}
-            {stage === 'example' && !videoSrc && (
+            {stage === 'example' && proofMode === 'seam' && (
               <Seam before={tool.before} after={tool.after || tool.poster} title={tool.title} className="stage-seam" eager />
             )}
+            {stage === 'example' && proofMode === 'shot' && <ProofStill img={tool.before || tool.poster} tag="AS SHOT" alt={tool.title + ' as shot'} />}
+            {stage === 'example' && proofMode === 'finished' && <ProofStill img={tool.after || tool.poster} tag="FINISHED" alt={tool.title + ' finished'} />}
+            {stage === 'example' && proofMode === 'alt' && <ProofStill img={altImg} tag="ANOTHER LOOK" alt={tool.title + ' in another look'} />}
+            {stage === 'example' && <ProofBar mode={proofMode} setMode={setProof} film={!!videoSrc} />}
           </div>
 
           <section className="slots" aria-label="What to upload, in order">
@@ -806,8 +826,11 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             <figure><Photo img={post.after} alt="Edited frame"/><figcaption>EDITED</figcaption></figure></div>}
           {mode === 'flicker' && <div className="flicker post-seam"><Photo img={flick ? post.before : post.after} alt={flick?'Raw':'Edited'} eager/>
             <span className="seam-tag left">{flick?'RAW':'EDITED'}</span></div>}
+          {mode === 'shot' && <ProofStill img={post.before} tag="AS SHOT" alt={post.title + ' as shot'} />}
+          {mode === 'finished' && <ProofStill img={post.after} tag="FINISHED" alt={post.title + ' finished'} />}
+          {mode === 'alt' && <ProofStill img={trail[0]?.after || tool.poster} tag="ANOTHER LOOK" alt={post.title + ' recreated in another look'} />}
           <div className="compare-modes" role="group" aria-label="Compare mode">
-            {[...(post.film ? [['film','Film']] : []),['seam','Seam'],['side','Side by side'],['flicker','Flicker A/B']].map(([k,label])=>(
+            {[...(post.film ? [['film','Film']] : []),['seam','Seam'],['shot','As shot'],['finished','Finished'],['alt','Another look'],['side','Side by side'],['flicker','Flicker A/B']].map(([k,label])=>(
               <button key={k} className={'chip small'+(mode===k?' on':'')} aria-pressed={mode===k} onClick={()=>setMode(k)}>{label}</button>))}
           </div>
           {rated[post.id] == null && !rateOpen &&
@@ -915,6 +938,7 @@ function BoardsPage({posts}) {
   }, [posts]);
   const [rows, setRows] = useState(() => seed(arenas[0]));
   const [deltas, setDeltas] = useState({});
+  const [snapshot, setSnapshot] = useState(() => store.get('settle-snapshot', null));
   const flipState = useRef(null);
   useEffect(() => { setRows(seed(arena)); setTick(0); setDeltas({}); }, [arena, seed]);
   useEffect(() => {
@@ -941,6 +965,15 @@ function BoardsPage({posts}) {
     });
     setTick(t => t + 1);
   };
+  const youIdx = rows.findIndex(r => r.you);
+  const youRow = rows[youIdx];
+  const aboveYou = youIdx > 0 ? rows[youIdx - 1] : null;
+  const gapTo = (a, b) => Math.max(0.01, a.live - b.live).toFixed(2);
+  const saveSnapshot = () => {
+    const snap = {arena, date: new Date().toLocaleDateString(undefined, {month: 'short', day: 'numeric'}),
+      top: rows.slice(0, 3).map(r => r.photographer)};
+    store.set('settle-snapshot', snap); setSnapshot(snap);
+  };
   return (
     <main className="page">
       <header className="page-head">
@@ -955,6 +988,14 @@ function BoardsPage({posts}) {
             <div><h2>{arena}</h2><p>Settles 7:00 PM · <span className="tnum">{cd}</span> left · scores decay hourly</p></div>
             <button className="btn ghost" onClick={doTick}><Flame size={15} /> {tick ? `Tick ${tick} · again` : 'Simulate tick'}</button>
           </div>
+          {youRow && <div className="you-pin" aria-label="Your quest on this board">
+            <Avatar name="You Shooter" />
+            <div className="you-pin-text">
+              <strong>{youIdx === 0 ? 'You hold ' + arena + '.' : `+${gapTo(aboveYou, youRow)} to pass ${aboveYou.photographer.split(' ')[0]}`}</strong>
+              <small>{youIdx === 0 ? 'Defend it at the 7 PM settle.' : `You're ${youIdx + 1}${youIdx === 1 ? 'nd' : youIdx === 2 ? 'rd' : 'th'} · one strong frame tonight takes it.`}</small>
+            </div>
+            <strong className="tnum you-pin-score">{youRow.live.toFixed(2)}</strong>
+          </div>}
           {rows.map((p, i) => {
             const delta = deltas[p.id] || 0;
             const inner = (<>
@@ -964,6 +1005,7 @@ function BoardsPage({posts}) {
                 <small>{p.you ? (i === 0 ? 'Holding this board tonight.' : 'Frames above you are beatable tonight.')
                   : `${p.title} · ${p.toolName} · recreated ${p.recreated}×`}</small></span>
               {i === 0 && <span className="holder-tag">Holder · defends tonight</span>}
+              {i > 0 && <span className="gap-tag tnum">+{gapTo(rows[i - 1], p)} to pass {rows[i - 1].photographer.split(' ')[0]}</span>}
               {delta !== 0 && <span className={'move ' + (delta > 0 ? 'up' : 'down')}>{delta > 0 ? '▲' : '▼'} {Math.abs(delta)}</span>}
               <strong className="tnum"><Count value={p.live} decimals={2} /></strong>
             </>);
@@ -971,6 +1013,23 @@ function BoardsPage({posts}) {
               ? <div key={p.id} className={'stand-row you' + (i === 0 ? ' holder' : '')} data-flip-id={p.id}>{inner}</div>
               : <button key={p.id} className={'stand-row' + (i === 0 ? ' holder' : '')} data-flip-id={p.id} onClick={() => go('/post/' + p.id)}>{inner}</button>;
           })}
+          <section className="settle-artifact" aria-label="Tonight's board snapshot">
+            <div className="settle-strip">
+              {rows.slice(0, 3).map((r, i) => (
+                <span key={r.id} className="settle-frame">
+                  <Photo img={r.after} alt="" />
+                  <small>{i + 1} · {r.photographer.split(' ')[0]} · <span className="tnum">{r.live.toFixed(2)}</span></small>
+                </span>))}
+            </div>
+            <div className="settle-meta">
+              <strong>Tonight's board · {arena}</strong>
+              <small>{snapshot && snapshot.arena === arena
+                ? `Snapshot kept ${snapshot.date} — ${snapshot.top.join(' · ')}. Tomorrow it defends or falls.`
+                : 'Settles 7 PM. The snapshot stays — a record of the night, not points.'}</small>
+            </div>
+            <button className="btn ghost" onClick={saveSnapshot} aria-live="polite">
+              {snapshot && snapshot.arena === arena ? 'Snapshot kept' : 'Keep snapshot'}</button>
+          </section>
           <div className="newcomer-row"><Sparkles size={18} />
             <div><strong>Newcomer of the day</strong><p>First frame from a new photographer gets judged before the settle — no audience required.</p></div>
             <button className="btn mint" onClick={() => go('/create')}>Claim slot</button>
@@ -1355,6 +1414,11 @@ function Walkthrough({open, onClose}) {
 /* ---------- Case study / handover / parity pages ---------- */
 function CaseStudyPage() {
   const hero = toolById('model-twilight-golden');
+  const evidence = [
+    [toolById('clip-five-shot-sunlit-architecture-montage'), 'Cognitive load', 'Five ordered slots, each named by the shot it wants — wide window vs tight window told apart before upload, not after a failed render.'],
+    [toolById('preset-melt-blue-hour'), 'Hick’s law', 'One primary action per card. Blind frames ask you to rate; revealed frames ask you to recreate. Everything else is an icon.'],
+    [toolById('model-true'), 'Fitts’s law', 'The seam handle and every action sit at 44px or larger, thumb-reachable, with the drag axis-locked so scrolling never fights judging.'],
+  ];
   return (
     <main className="page editorial">
       <p className="rail-kicker">Case study · UI/UX bounty</p>
@@ -1381,6 +1445,18 @@ function CaseStudyPage() {
       <p>City-by-category arenas with a holder who defends nightly. Judging is blind and physical: compare on the raw-to-edit seam, rate 1–5, then the name reveals — 20 blind ratings before any frame can rank. Recreate preloads the exact tool and credits photographer and creator, so status compounds on both sides. Scores decay, boards settle at seven, newcomers get judged first, and a City Regular crown rewards the most-recreated local over 90 days.</p>
       <h2>The signature: Exposure Bloom</h2>
       <p>As the seam carries raw into edited, light spills from the seam into the frame while you compare. Judging is a separate, explicit step — rate 1–5, then the name reveals with a bloom pulse. Compare, rate, reveal: proof first, verdict second, brand throughout.</p>
+      <h2>Evidence, annotated</h2>
+      <p>Each pair below is the proof surface photographers see — as shot, then finished. The principle named is the one that decided the layout around it.</p>
+      <div className="evidence-grid">
+        {evidence.map(([t, principle, note]) => (
+          <figure key={principle} className="evidence-card">
+            <span className="evidence-pair">
+              <span><Photo img={t.before || t.poster} alt={t.title + ' as shot'} /><small>As shot</small></span>
+              <span><Photo img={t.after || t.poster} alt={t.title + ' finished'} /><small>Finished</small></span>
+            </span>
+            <figcaption><strong>{principle} — {t.title}.</strong> {note}</figcaption>
+          </figure>))}
+      </div>
       <h2>Motion, mobile, cuts</h2>
       <p>Studio tokens: one hero motion per screen, interruptible everything, exits faster than enters, transform/opacity/clip-path only. Mobile first at 390px: 46px action pills, opaque bottom nav, near-square crops for landscape frames, blur-up photo loading with zero shift. Cut on purpose: global leaderboard, XP and badge walls, daily streaks, wrapper gates, scroll-jacking, decorative parallax.</p>
       <h2>How we'd know it's working</h2>
@@ -1657,10 +1733,10 @@ function InvitePage() {
 function ReviewLanding({startWalk}) {
   const heroTool = toolById('preset-melt-blue-hour');
   const entries = [
-    ['Watch trailer', '18-second real cut, phone + desktop', () => go('/trailer'), Play],
-    ['Walkthrough', 'The prototype drives itself', startWalk, Sparkles],
-    ['Case study', 'Problem, research, decisions', () => go('/case-study'), Layers],
-    ['Handover', 'Tokens, components, data model', () => go('/handover'), Folder],
+    ['Watch the trailer', '18-second real cut, phone + desktop', () => go('/trailer'), Play],
+    ['Walk the prototype', 'It drives itself, captions on', startWalk, Sparkles],
+    ['Read the case study', 'Problem, research, decisions', () => go('/case-study'), Layers],
+    ['Hand over the build', 'Tokens, components, data model', () => go('/handover'), Folder],
   ];
   return (
     <main className="landing">
@@ -1671,7 +1747,8 @@ function ReviewLanding({startWalk}) {
       <div className="landing-grid">
         <section className="landing-copy">
           <h1>Edit the shoot.<br />Hold the board.</h1>
-          <p>Photographers edit, download, and leave. The Board gives them a city crown to defend nightly — judged blind: compare, rate, reveal.</p>
+          <p>Photographers edit, download, and leave. The Board gives them a city crown to defend nightly.</p>
+          <p className="verb-seq" aria-label="How it works">Compare <span>→</span> Rate <span>→</span> Reveal <span>→</span> Recreate <span>→</span> Hold</p>
           <button className="btn mint big landing-open" onClick={enterApp}>
             Open prototype <ArrowRight size={18} /></button>
           <small className="landing-note">No sign-in, no gate — the prototype is the product. Mobile + desktop, vertical-record friendly. Frames simulated in-browser, nothing uploads.</small>
@@ -1681,7 +1758,7 @@ function ReviewLanding({startWalk}) {
                 <Icon size={19} /><span><strong>{label}</strong><small>{sub}</small></span>
                 <ChevronRight size={16} /></button>))}
             <a className="landing-entry" href="https://rahulraog.com" target="_blank" rel="noreferrer">
-              <ArrowUpRight size={19} /><span><strong>Portfolio / resume</strong><small>Rahul Rao Gannamaneni</small></span>
+              <ArrowUpRight size={19} /><span><strong>Meet the designer</strong><small>Rahul Rao Gannamaneni</small></span>
               <ChevronRight size={16} /></a>
           </div>
         </section>
