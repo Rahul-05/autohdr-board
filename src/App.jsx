@@ -1512,16 +1512,32 @@ function SearchSheetBody({onClose}) {
 }
 function InvitePage({toast}) {
   const link = location.origin + location.pathname + '#/invite?from=you';
-  return (<main className="page"><header className="page-head"><h1>Boards are better with rivals.</h1>
-    <p>Invite a photographer. You both get 25 credits when their first frame is judged — no nagging, one link.</p></header>
-    <div className="tonight-card"><div><p className="rail-kicker"><Sparkles size={14}/> Challenge a holder</p>
-      <h3>“Take Austin · Twilight tonight.”</h3>
-      <p>Same board, same settle, blind judging decides.</p></div>
-      <button className="btn mint" onClick={()=>go('/boards')}>Pick a board</button></div>
-    <div className="create-cta"><div><h2>Your invite link</h2><p className="tnum">{link}</p></div>
-      <button className="btn mint big" onClick={async()=>{try{await navigator.clipboard.writeText(link);toast('Invite link copied. 25 credits each.');}catch{toast(link);}}}>Copy invite link</button></div>
-    <div className="how-strip"><span><strong>1</strong>They publish</span><span><strong>2</strong>Blind judging</span>
-      <span><strong>3</strong>You both get 25 credits</span><span><strong>4</strong>Someone holds the board</span></div>
+  const cd = useCountdown();
+  const holder = [...POSTS0].filter(p => p.arena === 'Austin · Twilight').sort((a, b) => b.score - a.score)[0];
+  return (<main className="page invite-page"><header className="page-head"><h1>Boards are better with rivals.</h1>
+    <p>Invite a photographer. You both get 25 credits when their first frame is judged.</p></header>
+    <section className="challenge-card" aria-label="Challenge a holder">
+      <p className="rail-kicker"><Sparkles size={14}/> Challenge a holder</p>
+      <h2>“Take Austin · Twilight tonight.”</h2>
+      <button className="board-preview" onClick={() => go('/boards')} aria-label="Open the Austin Twilight board">
+        <span className="board-thumb"><Photo img={holder.after} alt={holder.title} /></span>
+        <span className="board-meta">
+          <strong><Crown size={14}/> Austin · Twilight</strong>
+          <small>Held by {holder.photographer} · <span className="tnum">{holder.score.toFixed(2)}</span> · {holder.judges} judges</small>
+          <small>Settles 7 PM · <span className="tnum">{cd}</span> · You're 4th at 4.71</small>
+        </span>
+        <ChevronRight size={17}/>
+      </button>
+      <button className="btn mint" onClick={()=>go('/boards')}>Pick a board</button>
+    </section>
+    <section className="invite-link-card" aria-label="Your invite link">
+      <h2>Your invite link</h2>
+      <p className="invite-link tnum">{link}</p>
+      <button className="btn mint" onClick={async()=>{try{await navigator.clipboard.writeText(link);toast('Invite link copied. 25 credits each.');}catch{toast(link);}}}>Copy invite link</button>
+    </section>
+    <div className="how-strip steps-grid" aria-label="How invites work">
+      <span><strong>1</strong>They publish</span><span><strong>2</strong>Blind judging</span>
+      <span><strong>3</strong>Both get 25 credits</span><span><strong>4</strong>Hold the board</span></div>
     <div className="ed-cta"><button className="btn ghost" onClick={()=>go('/')}>Back to the board</button></div></main>);
 }
 /* ---------- Reviewer landing: one screen, Bloom identity, app one tap away ---------- */
@@ -1769,14 +1785,29 @@ export default function App() {
             <Icon size={21} /><span>{label}</span></button>
         ))}
       </nav>}
-      {sheetKind === 'menu' && <Sheet title="Menu" sub={`You · Austin, TX · ${CREDITS} credits`} onClose={() => setSheetKind('')}>
-        <div className="menu-list menu-grid">
-          {[['Board','/'],['Tools','/tools'],['Boards','/boards'],['Create','/create'],['Styles','/styles'],['Pricing','/pricing'],
-            ['My files','/files'],['Saved','/saved'],['Your board','/you'],['How it works','/how'],['Train a look','/train'],['Invite a rival','/invite']]
-            .map(([label,href])=>{ const here = (href === '/' ? routeKey === 'board' : routeKey === href.slice(1));
-              return <button key={href} className={here ? 'on' : ''} aria-current={here ? 'page' : undefined}
-                onClick={()=>{setSheetKind('');go(href);}}>{label}<ChevronRight size={16}/></button>; })}
-        </div></Sheet>}
+      {sheetKind === 'menu' && <Sheet title="Menu" onClose={() => setSheetKind('')}>
+        <button className="menu-profile" onClick={()=>{setSheetKind('');go('/you');}} aria-label="Your board and profile">
+          <Avatar name="You" size={42}/>
+          <span className="menu-profile-text"><strong>You</strong><small>Austin, TX · 4th on Austin · Twilight</small></span>
+          <span className="menu-credits tnum">{CREDITS} credits</span>
+          <ChevronRight size={16}/>
+        </button>
+        {[['Make',[['Create','/create',Plus],['Tools','/tools',Wand2],['Styles','/styles',Layers],['Train a look','/train',Sparkles]]],
+          ['Compete',[['Board','/',Home],['Boards','/boards',Trophy],['Invite a rival','/invite',Flame]]],
+          ['Library',[['My files','/files',Folder],['Saved','/saved',Bookmark]]],
+          ['Account',[['Pricing','/pricing',Tag],['How it works','/how',Clock3]]]]
+          .map(([group, items]) => (
+          <div key={group} className="menu-group">
+            <h3>{group}</h3>
+            <div className="menu-tiles">
+              {items.map(([label, href, Icon]) => { const here = (href === '/' ? routeKey === 'board' : routeKey === href.slice(1));
+                return <button key={href} className={'menu-tile' + (here ? ' on' : '')} aria-current={here ? 'page' : undefined}
+                  onClick={()=>{setSheetKind('');go(href);}}>
+                  <span className="menu-tile-icon"><Icon size={18}/></span>{label}
+                  {here && <span className="menu-dot" aria-hidden="true"/>}</button>; })}
+            </div>
+          </div>))}
+      </Sheet>}
       {sheetKind === 'notifs' && <Sheet title="Notifications" sub="Likes, saves, recreates and board moves." onClose={() => setSheetKind('')}>
         <div className="notif-list">
           {[['Maren Cole','respected your frame','2m',posts[0]],['Jonah Fields','saved Twilight Golden','14m',posts[1]],
