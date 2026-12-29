@@ -94,12 +94,13 @@ const FILM_POSTS = [
 ];
 
 /* ---------- The Seam: sweep / drag / peek / rate ---------- */
-function Seam({before, after, title, judgeable = false, onCompare, initial = 50, eager = false, introSweep = false, children, className = ''}) {
+function Seam({before, after, title, judgeable = false, onCompare, initial = 50, eager = false, introSweep = false, hint = false, children, className = ''}) {
   const [pos, setPos] = useState(initial);
   const [peek, setPeek] = useState(false);
   const [active, setActive] = useState(false);
   const [sweeping, setSweeping] = useState(false);
   const [locked, setLocked] = useState(0);
+  const [hintGone, setHintGone] = useState(false);
   const box = useRef(null), drag = useRef(null), swept = useRef(false), touched = useRef(false), revealTimer = useRef(0);
   const posRef = useRef(initial), targetRef = useRef(initial), rafRef = useRef(0), tween = useRef(null);
   // Damped follow: the seam eases toward the finger instead of snapping to it.
@@ -165,7 +166,7 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
         clearTimeout(d.hold); drag.current = null; setPeek(false); return;
       }
       if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) { // clear horizontal intent only
-        d.moved = true; clearTimeout(d.hold); setPeek(false); setActive(true);
+        d.moved = true; clearTimeout(d.hold); setPeek(false); setActive(true); setHintGone(true);
         tween.current?.kill(); setSweeping(false);
         try { box.current.setPointerCapture(e.pointerId); } catch {}
       } else return;
@@ -226,6 +227,7 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
       <span className="seam-tag left">RAW</span>
       <span className="seam-tag right">EDITED</span>
       {peek && <span className="peek-tag">Holding the raw</span>}
+      {hint && !hintGone && !active && <span className="seam-hint" aria-hidden="true">Drag to compare</span>}
       {active && <span className="seam-ev tnum" aria-hidden="true">EV {((pos - 50) / 25).toFixed(1)} · windows held</span>}
       {children}
     </div>
@@ -277,18 +279,14 @@ function RateStep({open, onOpen, onClose, onSubmit, coach}) {
   const [chosen, setChosen] = useState(0);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
-  if (!open) return (
-    <div className={'blind-instruction' + (coach ? ' coach' : '')}>
-      <span>{coach && <strong>Start here — </strong>}<strong>1 Compare</strong> by dragging · <strong>2 Rate</strong> · <strong>3 Reveal</strong>. Creator hidden until you rate.</span>
-      <button className="rate-open" onClick={onOpen}>Rate this frame</button>
-    </div>);
+  if (!open) return null; // closed: the card's one primary button is the invitation
   const labels = ['', 'Poor', 'Weak', 'Good', 'Great', 'Exceptional'];
   const shown = hover || chosen;
   return (
     <div className="rate-step" role="group" aria-label="Rate this frame">
       <div className="rate-step-head">
         <strong>Rate this frame</strong>
-        <span>{shown ? labels[shown] : 'Tap a star — reveal follows'}</span>
+        <span>{shown ? labels[shown] : 'Reveal follows'}</span>
         <button className="rate-skip" onClick={onClose} aria-label="Skip rating, stay blind">Skip</button>
       </div>
       <div className="rate-stars" onMouseLeave={() => setHover(0)}>
@@ -331,7 +329,7 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
             </div>
           </div>
         : <Seam before={post.before} after={post.after} title={post.title} judgeable eager={eager}
-            initial={50} onCompare={() => setRateOpen(true)} className="frame-seam">
+            initial={50} hint={!revealed} onCompare={() => setRateOpen(true)} className="frame-seam">
             <div className="frame-top">
               <span className="glass-pill"><Crown size={13} /> {post.arena}</span>
               <span className="glass-pill dim">{post.hoursAgo < 24 ? post.hoursAgo + 'h' : Math.round(post.hoursAgo / 24) + 'd'} on the board</span>
@@ -343,30 +341,36 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
             : <span className="avatar covered" aria-hidden="true"><EyeOff size={15} /></span>}
           <span className="who-text" onClick={e => { if (revealed) { e.stopPropagation(); go('/photographer/' + encodeURIComponent(post.photographer)); } }}>
             {revealed ? <><strong>{post.photographer}</strong><small>{post.city} · {post.title}</small></>
-              : <><span className="blind-pill"><EyeOff size={12} /> Creator hidden</span><small>{post.title}</small></>}
+              : <span className="blind-meta"><strong>Creator hidden</strong><small> · {post.title}</small></span>}
           </span>
         </button>
         <div className={'score' + (revealed ? ' revealed' : ' covered')} aria-label={revealed ? 'Score ' + post.score : 'Score hidden until you judge'}>
           <strong>{revealed ? <Count value={post.score} decimals={2} animateOnMount={justRevealed} duration={760} /> : '•••'}</strong>
-          <small>{revealed ? post.judges + ' judges' : 'hidden until you judge'}</small>
+          <small>{revealed ? post.judges + ' judges' : 'blind'}</small>
         </div>
       </div>
-      {!revealed && <RateStep open={rateOpen} coach={coach}
-        onOpen={() => setRateOpen(true)} onClose={() => setRateOpen(false)}
-        onSubmit={stars => onRate(post.id, stars)} />}
-      {revealed && <YourRating value={rated} />}
-      <div className="frame-actions">
-        <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate with ' + tool.title}>
-          <Repeat2 size={16} /> <span className="act-text">Recreate</span>
-        </button>
+      {!revealed && rateOpen
+        ? <RateStep open coach={coach}
+            onOpen={() => setRateOpen(true)} onClose={() => setRateOpen(false)}
+            onSubmit={stars => onRate(post.id, stars)} />
+        : <div className="frame-actions">
+        {!revealed
+          ? <button className="act primary" onClick={() => setRateOpen(true)} aria-label="Rate this frame">
+              <Star size={16} /> <span className="act-text">Rate</span>
+            </button>
+          : <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate with ' + tool.title}>
+              <Repeat2 size={16} /> <span className="act-text">Recreate</span>
+            </button>}
         <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect} aria-label="Respect this frame" title="Respect">
-          <Heart size={16} fill={respect ? 'currentColor' : 'none'} /> <span className="act-word">Respect</span> <Count value={post.respect + (respect ? 1 : 0)} />
+          <Heart size={16} fill={respect ? 'currentColor' : 'none'} /> <Count value={post.respect + (respect ? 1 : 0)} />
         </button>
-        <button className={'act icon-act' + (saved ? ' on-save' : '')} onClick={() => onSave && onSave(post.id)} aria-pressed={!!saved} aria-label={saved ? 'Saved' : 'Save frame'} title={saved ? 'Saved' : 'Save'}><Bookmark size={16} fill={saved ? 'currentColor' : 'none'} /> <span className="act-word">Save</span></button>
-        <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame" title="Open"><Images size={16} /> <span className="act-word">Open</span></button>
-        <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame" title="Share"><Share2 size={16} /> <span className="act-word">Share</span></button>
-      </div>
-      <p className="frame-note">“{post.note}” <span>Made with {tool.title} · {post.exif} · recreated {post.recreated}×</span></p>
+        {!revealed
+          ? <button className="act icon-act" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate with ' + tool.title} title="Recreate"><Repeat2 size={16} /></button>
+          : <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame" title="Open"><Images size={16} /></button>}
+        <button className={'act icon-act' + (saved ? ' on-save' : '')} onClick={() => onSave && onSave(post.id)} aria-pressed={!!saved} aria-label={saved ? 'Saved' : 'Save frame'} title={saved ? 'Saved' : 'Save'}><Bookmark size={16} fill={saved ? 'currentColor' : 'none'} /></button>
+        <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame" title="Share"><Share2 size={16} /></button>
+      </div>}
+      <p className="frame-note">“{post.note}”<span>{revealed && rated >= 1 ? 'You rated ' + rated + '/5 · ' : ''}Made with {tool.title} · recreated {post.recreated}×</span></p>
     </article>
   );
 }
@@ -792,7 +796,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
           {mode === 'film' && post.film && <div className="film-frame post-film">
             <AutoVideo src={videoSrcFor(tool)} poster={post.after} title={post.title + ' film'} progress controls /></div>}
           {mode === 'seam' && <Seam before={post.before} after={post.after} title={post.title} judgeable className="post-seam" eager
-            initial={50} onCompare={() => setRateOpen(true)} />}
+            initial={50} hint={rated[post.id] == null} onCompare={() => setRateOpen(true)} />}
           {mode === 'side' && <div className="side-compare">
             <figure><Photo img={post.before} alt="Raw frame"/><figcaption>RAW</figcaption></figure>
             <figure><Photo img={post.after} alt="Edited frame"/><figcaption>EDITED</figcaption></figure></div>}
@@ -802,9 +806,8 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             {[...(post.film ? [['film','Film']] : []),['seam','Seam'],['side','Side by side'],['flicker','Flicker A/B']].map(([k,label])=>(
               <button key={k} className={'chip small'+(mode===k?' on':'')} aria-pressed={mode===k} onClick={()=>setMode(k)}>{label}</button>))}
           </div>
-          <p className="drag-hint">{rated[post.id] != null
-            ? 'Drag to compare · hold to hold the raw'
-            : '1 Compare by dragging · 2 Rate · 3 Reveal. Dragging alone never reveals.'}</p>
+          {rated[post.id] == null && !rateOpen &&
+            <button className="btn mint wide post-rate" onClick={() => setRateOpen(true)}><Star size={16} /> Rate this frame</button>}
           {rated[post.id] == null && <RateStep open={rateOpen}
             onOpen={() => setRateOpen(true)} onClose={() => setRateOpen(false)}
             onSubmit={stars => onRate(post.id, stars)} />}
@@ -817,8 +820,8 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
               : <span className="avatar covered" style={{width: 40, height: 40}} aria-hidden="true"><EyeOff size={17} /></span>}
             <div>{rated[post.id] != null
               ? <><strong>{post.photographer}</strong><small>{post.city}</small></>
-              : <><span className="blind-pill"><EyeOff size={12} /> Creator hidden</span><small>Reveals after you judge</small></>}</div>
-            <div className={'score big' + (rated[post.id] != null ? ' revealed' : ' covered')}><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} animateOnMount duration={760} /> : '•••'}</strong><small>{rated[post.id] != null ? post.judges + ' judges' : 'hidden until you judge'}</small></div>
+              : <span className="blind-meta"><strong>Creator hidden</strong></span>}</div>
+            <div className={'score big' + (rated[post.id] != null ? ' revealed' : ' covered')}><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} animateOnMount duration={760} /> : '•••'}</strong><small>{rated[post.id] != null ? post.judges + ' judges' : 'blind'}</small></div>
           </div>
           <p className="post-note">“{post.note}”</p>
           <dl className="meta-grid">
@@ -829,7 +832,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
             <div><dt>Respect</dt><dd className="tnum">{post.respect + (respect[post.id] ? 1 : 0)}</dd></div>
             <div><dt>On board</dt><dd>{post.hoursAgo < 24 ? post.hoursAgo + ' hours' : Math.round(post.hoursAgo / 24) + ' days'}</dd></div>
           </dl>
-          <button className="btn mint big wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate this look with ' + tool.title}>
+          <button className={'btn big wide ' + (rated[post.id] != null ? 'mint' : 'ghost')} onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate this look with ' + tool.title}>
             <Repeat2 size={18} /> Recreate
           </button>
           <div className="post-btns">
@@ -851,7 +854,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare, shar
               <li><span className="how-thumb"><Photo img={post.after} alt="Finished frame" /></span>
                 <div><strong>3 · Result</strong><p>Published to {post.arena}, judged blind, recreated {post.recreated}×.</p></div></li>
             </ol>
-            <button className="btn mint wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
+            <button className="btn ghost wide" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
               Try it <ArrowRight size={16} /></button>
           </section>
           {posts.some(p => p.photographer === post.photographer && p.id !== post.id) && <>

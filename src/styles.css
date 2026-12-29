@@ -1350,3 +1350,48 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
 .your-rating{display:flex;align-items:center;gap:8px;margin:10px 4px 0;color:var(--mint);font-weight:750;font-size:14px}
 .your-rating>span{display:inline-flex;gap:2px}
 @media(prefers-reduced-motion:reduce){.rate-step{animation:none}}
+
+/* ===== v4.0: hierarchy + spacing rhythm (Rahul screenshot) =====
+   One primary per card/screen. Photo > one meta line > one action row.
+   Rhythm: 8 inside groups, 12 between groups, 16 card padding, 32 cards. */
+:root{--s1:8px;--s2:12px;--s3:16px;--s4:24px;--s5:32px}
+/* Feed card */
+.feed{gap:var(--s5)}
+.frame-meta{padding:var(--s2) 2px 0;gap:var(--s2)}
+.who{gap:10px}
+.blind-meta{display:flex;align-items:baseline;min-width:0;white-space:nowrap;overflow:hidden}
+.blind-meta strong{font-size:15.5px;letter-spacing:-.01em;color:var(--ink)}
+.blind-meta small{color:var(--muted);font-size:13.5px;overflow:hidden;text-overflow:ellipsis}
+.score strong{font-size:22px;line-height:1.1}
+.score.covered strong{font-size:16px}
+.score small{font-size:11.5px;color:var(--faint)}
+.frame-actions{padding-top:var(--s2);gap:6px}
+.frame-note{margin:10px 2px 0;font-size:14px;line-height:1.45;color:var(--muted)}
+.frame-note span{display:block;margin-top:2px;font-size:12.5px;color:var(--faint)}
+.rate-step{margin-top:var(--s2);padding:var(--s2) var(--s3)}
+/* Hint chip on the photo, fades after first drag (JS unmounts) */
+.seam-hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:6;
+ background:rgba(3,14,17,.88);border:1px solid rgba(150,239,254,.35);color:var(--pale);
+ font-size:12px;font-weight:700;padding:6px 12px;border-radius:99px;pointer-events:none;
+ white-space:nowrap;animation:hintin 400ms var(--ease-out) 500ms backwards}
+@keyframes hintin{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){.seam-hint{animation:none}}
+.post-rate{margin-top:var(--s2);min-height:48px}
+/* Weight audit: secondary muted, tertiary text, one mint per screen */
+.hero{gap:var(--s4);margin-bottom:40px}
+.hero-sub{max-width:34ch}
+.tool-grid{gap:var(--s3)}
+.standings{padding:var(--s3)}
+.challenge-card,.invite-link-card{margin-bottom:var(--s2)}
+.page-head{margin-bottom:var(--s4)}
+@media(max-width:720px){
+ .feed{gap:28px}
+ .hero{gap:16px;margin-bottom:28px}
+ .frame-meta{padding-top:12px}
+ .score strong{font-size:20px}
+ .blind-meta strong{font-size:15px}
+ .frame-note{font-size:13.5px}
+ .seam-hint{bottom:10px;font-size:11.5px;padding:5px 10px}
+ .tool-grid{gap:12px}
+ .page-head{margin-bottom:16px}
+}
