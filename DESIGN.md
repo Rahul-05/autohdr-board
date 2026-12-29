@@ -4,7 +4,7 @@ Not the portfolio. Not a SaaS kit. A dark room where photographs are judged.
 Photographers don't need another feed. They need a board they can actually hold.
 City x Category arenas, a holder who defends weekly, blind judging by dragging
 the raw-to-edit seam. The seam is the logo, the slider, the rating and the
-processing line. One motion: the Exposure Sweep.
+processing line. One motion: the Exposure Bloom — light spills from the seam into the frame as raw resolves to edited; release pulses the bloom. No binary/ASCII glyphs anywhere (Rahul, Dec 29).
 ## Tokens
 Canvas #05090a / deep teal #1a2f33; ink #f1fbff; muted rgba(241,251,255,.62);
 mint #30d4f1 semantic ONLY (seam, holder, live, primary action); pale #96effe;

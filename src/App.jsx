@@ -123,7 +123,7 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
   };
   const shown = peek ? 100 : pos;
   return (
-    <div ref={box} className={'seam ' + className + (active ? ' active' : '') + (sweeping ? ' sweeping' : '')}
+    <div ref={box} style={{'--seam-x': shown + '%'}} className={'seam ' + className + (active ? ' active' : '') + (sweeping ? ' sweeping' : '')}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       role="slider" tabIndex={0} aria-label={(title || 'Before and after') + ' — drag to compare' + (rateable ? ', release to rate' : '')}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pos)} onKeyDown={key}>
@@ -135,6 +135,8 @@ function Seam({before, after, title, rateable = false, onRate, initial = 50, eag
         <div className="seam-handle"><ChevronRight size={15} className="flip" /><ChevronRight size={15} /></div>
         {locked > 0 && <span key={locked} className="lock-ring" />}
       </div>
+      <div className="seam-bloom" aria-hidden="true" />
+      {locked > 0 && <span key={'b'+locked} className="bloom-pulse" aria-hidden="true" />}
       <span className="seam-tag left">RAW</span>
       <span className="seam-tag right">EDITED</span>
       {peek && <span className="peek-tag">Holding the raw</span>}
@@ -183,7 +185,7 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager}) {
           <Avatar name={revealed ? post.photographer : '?'} />
           <span className="who-text" onClick={e => { if (revealed) { e.stopPropagation(); go('/photographer/' + encodeURIComponent(post.photographer)); } }}>
             {revealed ? <><strong>{post.photographer}</strong><small>{post.city} · {post.title}</small></>
-              : <><span className="blind-pill">Blind: release to reveal</span><small>{post.title} · drag the seam</small></>}
+              : <><span className="blind-pill">Blind judging</span><small>{post.title}</small></>}
           </span>
         </button>
         <div className={'score' + (revealed ? ' revealed' : '')} aria-label={revealed ? 'Score ' + post.score : 'Score hidden until you rate'}>
@@ -192,14 +194,14 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager}) {
         </div>
       </div>
       <div className="frame-actions">
-        <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)}>
-          <Repeat2 size={17} /> Recreate · {tool.title}
+        <button className="act primary" onClick={() => go('/tool/' + tool.id + '?from=' + post.id)} aria-label={'Recreate with ' + tool.title}>
+          <Repeat2 size={16} /> <span className="act-text">Recreate <span className="act-tool">· {tool.title}</span></span>
         </button>
-        <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect}>
-          <Heart size={17} fill={respect ? 'currentColor' : 'none'} /> Respect <Count value={post.respect + (respect ? 1 : 0)} />
+        <button className={'act' + (respect ? ' on' : '')} onClick={() => onRespect(post.id)} aria-pressed={!!respect} aria-label="Respect this frame">
+          <Heart size={16} fill={respect ? 'currentColor' : 'none'} /> <span className="act-word">Respect</span> <Count value={post.respect + (respect ? 1 : 0)} />
         </button>
-        <button className="act" onClick={() => go('/post/' + post.id)}><Images size={17} /> Open</button>
-        <button className="act" onClick={() => onShare(post)}><Share2 size={17} /> Share</button>
+        <button className="act icon-act" onClick={() => go('/post/' + post.id)} aria-label="Open frame"><Images size={16} /> <span className="act-word">Open</span></button>
+        <button className="act icon-act" onClick={() => onShare(post)} aria-label="Share frame"><Share2 size={16} /> <span className="act-word">Share</span></button>
       </div>
       <p className="frame-note">“{post.note}” <span>{post.exif} · recreated {post.recreated}×</span></p>
     </article>
@@ -597,7 +599,7 @@ function PostPage({post, posts, rated, respect, onRate, onRespect, onShare}) {
           <div className="post-who"><Avatar name={rated[post.id] != null ? post.photographer : '?'} size={40} />
             <div>{rated[post.id] != null
               ? <><strong>{post.photographer}</strong><small>{post.city}</small></>
-              : <><span className="blind-pill">Blind: release to reveal</span><small>Name and score after your verdict</small></>}</div>
+              : <><span className="blind-pill">Blind judging</span><small>Name + score after your verdict</small></>}</div>
             <div className="score big"><strong>{rated[post.id] != null ? <Count value={post.score} decimals={2} /> : '—'}</strong><small>{rated[post.id] != null ? post.judges + ' judges' : 'score hidden'}</small></div>
           </div>
           <p className="post-note">“{post.note}”</p>
@@ -774,36 +776,6 @@ function CreatePage({toast}) {
 
 
 /* ---------- Hero + home sections ---------- */
-function HouseParticles() {
-  const ref = useRef(null);
-  const points = useMemo(() => {
-    const seg = (x1, y1, x2, y2, n) => Array.from({length: n}, (_, i) => [x1 + (x2 - x1) * i / (n - 1), y1 + (y2 - y1) * i / (n - 1)]);
-    return [
-      ...seg(14, 46, 50, 16, 15), ...seg(50, 16, 86, 46, 15), // roof
-      ...seg(22, 46, 22, 82, 11), ...seg(78, 46, 78, 82, 11), // walls
-      ...seg(22, 82, 78, 82, 15), // floor
-      ...seg(45, 82, 45, 60, 7), ...seg(55, 82, 55, 60, 7), ...seg(45, 60, 55, 60, 5), // door
-      ...seg(29, 56, 38, 56, 4), ...seg(29, 66, 38, 66, 4), ...seg(62, 56, 71, 56, 4), ...seg(62, 66, 71, 66, 4) // windows
-    ].map(([x, y], i) => ({x, y, glyph: i % 2 ? '1' : '0',
-      sx: Math.max(4, Math.min(96, x + ((i * 29) % 25) - 12)),
-      sy: Math.max(4, Math.min(96, y + ((i * 17) % 21) - 10))}));
-  }, []);
-  useEffect(() => {
-    if (reduced() || !ref.current) { if (ref.current) ref.current.style.display = 'none'; return; }
-    const els = ref.current.querySelectorAll('span');
-    const tl = gsap.timeline({onComplete: () => { if (ref.current) ref.current.style.display = 'none'; }});
-    const skip = () => tl.progress(1);
-    addEventListener('pointerdown', skip, {once: true});
-    tl.fromTo(els,
-      {left: i => points[i].sx + '%', top: i => points[i].sy + '%', opacity: 0},
-      {left: i => points[i].x + '%', top: i => points[i].y + '%', opacity: .9,
-       duration: .52, ease: 'power3.out', stagger: {each: .003, from: 'center'}})
-      .to(els, {opacity: 0, duration: .28, ease: 'power2.out'}, '+=0.14');
-    return () => { tl.kill(); removeEventListener('pointerdown', skip); };
-  }, [points]);
-  return <div ref={ref} className="house-particles" aria-hidden="true">
-    {points.map((pt, i) => <span key={i}>{pt.glyph}</span>)}</div>;
-}
 function Ticker({posts}) {
   const items = posts.slice(0, 10).map(p => `${p.photographer} · ${p.arena} · ${p.score.toFixed(2)} · recreated ${p.recreated}×`);
   const row = [...items, ...items];
@@ -854,7 +826,7 @@ function Hero({posts}) {
       </div>
       <div className="hero-frame">
         <Seam before={p.before} after={p.after} title="Hero frame" className="hero-seam" eager />
-        {!seen && <HouseParticles />}
+        {!seen && <div className="bloom-intro" aria-hidden="true" />}
         <p className="hero-cap">Twilight Golden, raw to finished. The board below is judged blind.</p>
       </div>
     </section>
@@ -888,7 +860,7 @@ function PricingCalc() {
         <button className="btn mint big calc-cta" onClick={() => go('/create')}>Start with 5 free <ArrowRight size={17} /></button>
       </div>
       <div className="tier-pills" role="group" aria-label="Jump to a pricing tier">
-        {[['Starter','$2.00','1–9 photos',9],['Pro','$1.75','10–49 photos',25],['Studio','$1.50','50+ photos',50]].map(([n,pr,r,set]) => (
+        {[['Starter','$2.00','1–9',9],['Pro','$1.75','10–49',25],['Studio','$1.50','50+',50]].map(([n,pr,r,set]) => (
           <button key={n} type="button" aria-pressed={tier === n} onClick={() => setPhotos(set)}
             className={'tier-pill' + (tier === n ? ' on' : '')}>{n} <strong className="tnum">{pr}</strong> · {r}</button>))}
       </div>
