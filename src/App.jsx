@@ -140,9 +140,9 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
     if (drag.current) return; // second finger never hijacks the gesture
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     touched.current = true;
-    if (sweeping) { // interrupt intro: seam settles back to centre, Bloom off
+    if (sweeping) { // interrupt intro: seam stays where it is, Bloom off
       tween.current?.kill(); setSweeping(false);
-      if (e.pointerType !== 'mouse') animateTo(posRef.current, initial, 380, 'power3.out');
+      targetRef.current = posRef.current;
     }
     clearTimeout(revealTimer.current); // a new touch cancels any pending reveal
     drag.current = {x: e.clientX, y: e.clientY, moved: false, id: e.pointerId, type: e.pointerType,
@@ -182,10 +182,11 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
     if (d.moved) {
       // Meaningful compare: at least 56px of travel AND the seam carried
       // 10+ points. A tap or scroll graze doesn't even unlock rating.
-      let released = Math.max(2, Math.min(98, targetRef.current));
-      if (Math.abs(released - 50) < 1.6) released = 50;
+      // Seam stays exactly where dropped — no spring-back, no centre magnet.
+      const released = Math.max(2, Math.min(98, targetRef.current));
       const compared = d.maxTravel >= 56 && d.maxExcursion >= 10;
-      animateTo(posRef.current, initial, 460, 'power3.out');
+      animateTo(posRef.current, released, 180, 'power3.out');
+      setLocked(n => n + 1); // release pulse at the dropped position
       // Drag is compare ONLY. It never judges and never reveals — it just
       // unlocks the explicit Rate step below the frame.
       if (rate && judgeable && onCompare && compared) onCompare();
@@ -197,8 +198,7 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
     if ((e.key === 'Enter' || e.key === ' ') && judgeable && onCompare) {
       e.preventDefault();
       if (Math.abs(targetRef.current - initial) < 10) return;
-      animateTo(posRef.current, initial, 460, 'power3.out');
-      onCompare();
+      onCompare(); // seam stays where the arrows left it
       return;
     }
     const step = e.shiftKey ? 10 : 2; let p = targetRef.current;
@@ -211,6 +211,7 @@ function Seam({before, after, title, judgeable = false, onCompare, initial = 50,
   return (
     <div ref={box} style={{'--seam-x': shown + '%'}} className={'seam ' + className + (active ? ' active' : '') + (sweeping ? ' sweeping' : '') + (peek ? ' peeking' : '')}
       onPointerDown={down} onPointerMove={move} onPointerUp={() => finish(true)} onPointerCancel={() => finish(false)}
+      onDoubleClick={() => animateTo(posRef.current, initial, 380, 'power3.out')}
       onContextMenu={e => e.preventDefault()} onDragStart={e => e.preventDefault()}
       role="slider" tabIndex={0} aria-label={(title || 'Before and after') + ' — drag to compare, hold to see the raw' + (judgeable ? ', drag to compare raw and edited. Creator stays hidden until you rate below' : '')}
       aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pos)} onKeyDown={key}>
