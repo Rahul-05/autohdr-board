@@ -1643,7 +1643,7 @@ function TrailerPlayer() {
   const [portrait, setPortrait] = useState(() => matchMedia('(max-aspect-ratio: 3/4)').matches);
   useEffect(() => { const mq = matchMedia('(max-aspect-ratio: 3/4)'); const f = () => setPortrait(mq.matches);
     mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
-  const chapters = [['Edit the shoot', 0], ['Five shots, one film', 3], ['Judge blind', 6], ['Day to dusk', 9], ['Recreate', 12], ['Hold the board', 15]];
+  const chapters = [['The Board', 0], ['Edit the shoot', 3.2], ['Five shots, one film', 6.2], ['Judge blind', 9.2], ['Day to dusk', 12.2], ['Recreate', 15.2], ['Hold the board', 18.2]];
   return (
     <section className={'trailer-player' + (portrait ? ' portrait' : '')} aria-label="Trailer video">
       <video ref={vid} key={portrait ? '9x16' : '16x9'} controls playsInline preload="metadata"
@@ -1655,13 +1655,18 @@ function TrailerPlayer() {
         {chapters.map(([label, t]) => <button key={label} className="chip small"
           onClick={() => { if (vid.current) { vid.current.currentTime = t; vid.current.play?.().catch(() => {}); } }}>{label}</button>)}
       </div>
-      <p className="trailer-meta">Real cut from starter media · {portrait ? '9:16 for your phone' : '16:9 for desktop'} · captions burned in + sidecar · scrub, mute, fullscreen in the player.</p>
+      <p className="trailer-meta">Motion-graphics sting + real cut from starter media · {portrait ? '9:16 for your phone' : '16:9 for desktop'} · captions burned in + sidecar · scrub, mute, fullscreen in the player.</p>
     </section>);
 }
 function TrailerPage({posts, startWalk}) {
-  return (<main className="page"><header className="page-head"><h1>The loop, in 18 seconds.</h1>
+  return (<main className="page"><header className="page-head"><h1>The loop, in 22 seconds.</h1>
     <p>Compare, rate blind, reveal, recreate. Then drive it yourself.</p></header>
     <TrailerPlayer />
+    <section className="settle-film" aria-label="Tonight's board settles">
+      <h2>Tonight it settles.</h2>
+      <video controls playsInline preload="metadata" poster="media/settle-poster.jpg" src="media/settle.mp4" />
+      <p className="trailer-meta">Austin · Twilight standings as motion graphics — holder, gap, and your +0.04 to pass.</p>
+    </section>
     <Trailer posts={posts}/>
     <div className="ed-cta"><button className="btn mint big" onClick={startWalk}><Play size={16}/> Walkthrough</button>
     <button className="btn ghost big" onClick={()=>go('/case-study')}>Case study</button></div></main>);
@@ -1733,7 +1738,7 @@ function InvitePage() {
 function ReviewLanding({startWalk}) {
   const heroTool = toolById('preset-melt-blue-hour');
   const entries = [
-    ['Watch the trailer', '18-second real cut, phone + desktop', () => go('/trailer'), Play],
+    ['Watch the trailer', '22-second cut, phone + desktop', () => go('/trailer'), Play],
     ['Walk the prototype', 'It drives itself, captions on', startWalk, Sparkles],
     ['Read the case study', 'Problem, research, decisions', () => go('/case-study'), Layers],
     ['Hand over the build', 'Tokens, components, data model', () => go('/handover'), Folder],
