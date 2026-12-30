@@ -1476,3 +1476,80 @@ input,textarea,select{font-size:16px} /* no iOS focus zoom */
 @media(min-width:721px) and (max-width:1020px){
  .tool-grid{grid-template-columns:repeat(3,1fr)}
 }
+
+/* ===== v4.6 anti-slop motion pass (patterns adapted, no component copy) =====
+   transitions.dev: shared tokens, exit faster than enter, origin-aware sheets.
+   Amicro (MIT): small star/save micro-pops. dissolve (MIT): grain reveal.
+   beUI (MIT): nav indicator morph. 23rd.dev shaders: evaluated, no licence
+   file, so landing light below is our own CSS wash, nothing copied. */
+
+/* dissolve-style grain reveal: cover lifts as light grains, once, on reveal */
+.frame-meta{position:relative}
+.reveal-grains{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:visible}
+.reveal-grains i{position:absolute;left:var(--gx);top:var(--gy);width:4px;height:4px;border-radius:50%;
+ background:var(--pale);box-shadow:0 0 8px 2px var(--mint-45);opacity:0;
+ animation:graindissolve 720ms var(--ease-out) var(--gd) both}
+.reveal-grains i:nth-child(3n){width:3px;height:3px;background:var(--mint)}
+.reveal-grains i:nth-child(4n){width:5px;height:5px}
+@keyframes graindissolve{0%{opacity:0;transform:translate(0,6px) scale(.5)}
+ 28%{opacity:.95}100%{opacity:0;transform:translate(var(--gr),-26px) scale(1.15)}}
+
+/* Amicro-style micro-pops: stars stagger in, chosen star settles, save flips */
+.rate-star{animation:starpop 300ms var(--ease-pop) calc(var(--i,0)*36ms) backwards;
+ transition:color 160ms var(--ease-out),border-color 160ms var(--ease-out),background 160ms var(--ease-out),transform 160ms var(--ease-out)}
+.rate-star:active{transform:scale(.94)}
+.rate-star.chosen svg{animation:starchosen 380ms var(--ease-pop)}
+@keyframes starpop{from{opacity:0;transform:translateY(6px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes starchosen{0%{transform:scale(1)}42%{transform:scale(1.32) rotate(-6deg)}100%{transform:scale(1)}}
+.act.on-save svg{animation:savepop 340ms var(--ease-pop)}
+@keyframes savepop{0%{transform:scale(1)}45%{transform:scale(1.24) translateY(-1px)}100%{transform:scale(1)}}
+/* primary sheen: one light pass on hover/focus only, never looping */
+.act.primary,.btn.mint{position:relative;overflow:hidden}
+.act.primary::after,.btn.mint::after{content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(105deg,transparent 38%,rgba(241,251,255,.38) 50%,transparent 62%);
+ transform:translateX(-130%);transition:transform 520ms var(--ease-out)}
+@media(hover:hover) and (pointer:fine){
+ .act.primary:hover::after,.btn.mint:hover::after{transform:translateX(130%)}}
+.act.primary:focus-visible::after,.btn.mint:focus-visible::after{transform:translateX(130%)}
+
+/* beUI-style nav indicator: icon lifts, dot morphs in under active tab */
+.bottomnav button{position:relative;transition:color 180ms var(--ease-out),background 180ms var(--ease-out)}
+.bottomnav button svg{transition:transform 220ms var(--ease-pop)}
+.bottomnav button.on svg{transform:translateY(-1.5px) scale(1.06)}
+.bottomnav button::after{content:"";position:absolute;left:50%;bottom:3px;width:4px;height:4px;border-radius:99px;
+ background:var(--mint);opacity:0;transform:translateX(-50%) scale(.4);
+ transition:opacity 180ms var(--ease-out),transform 240ms var(--ease-pop)}
+.bottomnav button.on::after{opacity:1;transform:translateX(-50%) scale(1)}
+
+/* transitions.dev choreography: backdrop fades, sheet rises from its edge,
+   menu tiles stagger 36ms, chips morph colour instead of snapping */
+.sheet-backdrop{animation:backdropin 220ms var(--ease-out)}
+@keyframes backdropin{from{opacity:0}to{opacity:1}}
+.sheet{transform-origin:50% 100%}
+.menu-tile{animation:tilein 300ms var(--ease-out) backwards}
+.menu-group:nth-of-type(2) .menu-tile{animation-delay:36ms}
+.menu-group:nth-of-type(3) .menu-tile{animation-delay:72ms}
+.menu-group:nth-of-type(4) .menu-tile{animation-delay:108ms}
+.menu-group:nth-of-type(5) .menu-tile{animation-delay:144ms}
+@keyframes tilein{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.chip,.tier-pill,.feed-tabs button{transition:color 160ms var(--ease-out),border-color 160ms var(--ease-out),background 160ms var(--ease-out),transform 120ms var(--ease-out)}
+.chip:active,.tier-pill:active{transform:scale(.96)}
+
+/* landing light wash: own CSS, slow drift, behind content, no WebGL cost */
+.landing{position:relative;isolation:isolate;overflow:hidden}
+.landing::before{content:"";position:absolute;inset:-22% -12%;z-index:-1;pointer-events:none;
+ background:
+  radial-gradient(42% 34% at 78% 22%,rgba(48,212,241,.17),transparent 68%),
+  radial-gradient(36% 30% at 16% 82%,rgba(150,239,254,.10),transparent 70%),
+  radial-gradient(52% 40% at 54% 58%,rgba(26,47,51,.55),transparent 72%);
+ animation:lightdrift 16s var(--ease-inout) infinite alternate;will-change:transform}
+@keyframes lightdrift{from{transform:translate3d(-1.4%,-.8%,0) scale(1)}to{transform:translate3d(1.4%,1%,0) scale(1.045)}}
+.landing-top,.landing-grid{position:relative;z-index:1}
+
+@media(prefers-reduced-motion:reduce){
+ .reveal-grains{display:none}
+ .rate-star,.rate-star.chosen svg,.act.on-save svg,.menu-tile,.sheet-backdrop{animation:none}
+ .act.primary::after,.btn.mint::after{display:none}
+ .bottomnav button svg,.bottomnav button::after{transition:none}
+ .landing::before{animation:none}
+}

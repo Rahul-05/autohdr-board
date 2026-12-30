@@ -290,7 +290,7 @@ function RateStep({open, onOpen, onClose, onSubmit, coach}) {
       </div>
       <div className="rate-stars" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map(n => (
-          <button key={n} className={'rate-star' + (n <= shown ? ' on' : '')}
+          <button key={n} style={{'--i': n - 1}} className={'rate-star' + (n <= shown ? ' on' : '') + (chosen === n ? ' chosen' : '')}
             aria-label={'Rate ' + n + ' of 5 — ' + labels[n]} aria-pressed={chosen === n}
             onMouseEnter={() => setHover(n)} onFocus={() => setHover(n)}
             onClick={() => { if (chosen) return; setChosen(n); navigator.vibrate?.(6);
@@ -337,6 +337,9 @@ function PostCard({post, rated, respect, onRate, onRespect, onShare, eager, save
       {coach && !revealed && <div className="blind-steps" aria-label="How blind judging works">
         <span className="on">1 Compare</span><span>2 Rate</span><span>3 Reveal</span></div>}
       <div className="frame-meta">
+        {justRevealed && <span className="reveal-grains" aria-hidden="true">
+          {Array.from({length: 16}, (_, i) => <i key={i} style={{'--gx': (4 + (i * 61) % 92) + '%', '--gy': (18 + (i * 37) % 64) + '%', '--gd': (i % 5) * 36 + 'ms', '--gr': ((i * 47) % 41 - 20) + 'px'}} />)}
+        </span>}
         <button className="who" onClick={() => go('/post/' + post.id)} aria-label={'Open ' + post.title}>
           {revealed ? <Avatar name={post.photographer} />
             : <span className="avatar covered" aria-hidden="true"><EyeOff size={15} /></span>}
@@ -1487,7 +1490,8 @@ function HandoverPage() {
     ['Boards', 'Arena = city × category; score decays hourly; settle 19:00 local; holder = rank 1; tick re-sorts with FLIP'],
     ['Accessibility', '44px+ targets, focus-visible mint ring (keyboard only), reduced-motion dissolves, aria slider/labels, contrast-scrim labels over photos'],
     ['Performance budget', 'Images ~36KB avg WebP + blur-up placeholder, lazy below fold, transform/opacity/clip-path only, JS ~189KB gzip'],
-    ['Tap feedback', 'No tap highlight; press scale .97/120ms; touch-action manipulation']
+    ['Tap feedback', 'No tap highlight; press scale .97/120ms; touch-action manipulation'],
+    ['Motion research', 'Patterns adapted in our own GSAP/CSS, no component copy: transitions.dev (free commercial use, library itself not redistributed), Amicro (MIT), dissolve (MIT), beUI (MIT). 23rd.dev evaluated but not copied — no licence file. ASCII-effect libraries skipped.']
   ];
   return (
     <main className="page editorial">
