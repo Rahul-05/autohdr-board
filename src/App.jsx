@@ -1658,9 +1658,22 @@ function TrailerPlayer() {
       <p className="trailer-meta">Motion-graphics sting + real cut from starter media · {portrait ? '9:16 for your phone' : '16:9 for desktop'} · captions burned in + sidecar · scrub, mute, fullscreen in the player.</p>
     </section>);
 }
+function HookFilm() {
+  const [portrait, setPortrait] = useState(() => matchMedia('(max-aspect-ratio: 3/4)').matches);
+  useEffect(() => { const mq = matchMedia('(max-aspect-ratio: 3/4)'); const f = () => setPortrait(mq.matches);
+    mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
+  return (
+    <section className={'trailer-player hook-film' + (portrait ? ' portrait' : '')} aria-label="7-second hook film">
+      <video key={portrait ? 'hook9' : 'hook16'} controls autoPlay muted loop playsInline preload="metadata"
+        poster={portrait ? 'media/hook-9x16-poster.jpg' : 'media/hook-16x9-poster.jpg'}
+        src={portrait ? 'media/hook-9x16.mp4' : 'media/hook-16x9.mp4'} />
+      <p className="trailer-meta">7-second hook: the mark stays pinned, scenes cut around it — Compare, Rate, Reveal, Recreate, Hold. {portrait ? '9:16 for your phone' : '16:9 for desktop'}, silent, loops.</p>
+    </section>);
+}
 function TrailerPage({posts, startWalk}) {
-  return (<main className="page"><header className="page-head"><h1>The loop, in 22 seconds.</h1>
+  return (<main className="page"><header className="page-head"><h1>The loop, in 7 seconds.</h1>
     <p>Compare, rate blind, reveal, recreate. Then drive it yourself.</p></header>
+    <HookFilm />
     <TrailerPlayer />
     <section className="settle-film" aria-label="Tonight's board settles">
       <h2>Tonight it settles.</h2>
